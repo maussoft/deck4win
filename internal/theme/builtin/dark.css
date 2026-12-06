@@ -1,0 +1,16 @@
+/*
+  deck4win dark theme: the default theme in dark colours.
+*/
+
+@import "default";
+
+@slide {
+  --accent: #4cc2ff;
+  --text: #e6edf3;
+  --muted: #9198a1;
+  --background: #16191d;
+  --surface: #262b31;
+  --line: #3d444d;
+  --title-background: #0b2a40;
+  --title-text: #ffffff;
+}

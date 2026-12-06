@@ -1,0 +1,36 @@
+/*
+  deck4win paper theme: serif type on warm paper, with a coloured band
+  on the left of every slide.
+*/
+
+@import "default";
+
+@slide {
+  --accent: #9a3412;
+  --text: #292524;
+  --muted: #78716c;
+  --background: #faf7f2;
+  --surface: #efe9df;
+  --line: #d6cfc4;
+  --title-background: #292524;
+  --title-text: #faf7f2;
+  --font: Georgia, "Times New Roman", serif;
+  --heading-font: Georgia, "Times New Roman", serif;
+  font-size: 30px;
+}
+
+h1, h2 { font-weight: 400; }
+h1 { font-size: 60px; }
+h2 { font-size: 48px; }
+blockquote { border-left: 4px solid var(--accent); }
+
+.band { left: 0; top: 0; width: 16px; height: 100%; background: var(--accent); }
+
+@layout title {
+  .band { width: 32px; }
+  .title h1, .title h2 { font-size: 76px; font-weight: 400; }
+}
+
+@layout image {
+  .band { display: none; }
+}
