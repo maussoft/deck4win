@@ -3,7 +3,7 @@ package deck
 import "testing"
 
 func TestParse(t *testing.T) {
-	src := "---\ntitle: \"Hello\"\ntheme: dark\n---\n\n# One\n\n<!-- layout: Columns -->\n\nleft\n\n***\n\nright\n\n---\n\n```\n---\n```\n\n<!-- a note -->\n\n- [x] done\n- [ ] open\n\n![pic](a.png) ![b](b.png)\n---\n"
+	src := "---\ntitle: \"Hello\"\ntheme: dark\n---\n\n# One\n\n<!-- Layout: Columns -->\n\nleft\n\n***\n\nright\n\n---\n\n```\n---\n```\n\n<!-- a note -->\n\n- [x] done\n- [ ] open\n\n![pic](a.png) ![b](b.png)\n---\n"
 	d := Parse(src)
 	if d.Meta["title"] != "Hello" || d.Meta["theme"] != "dark" {
 		t.Errorf("meta %v", d.Meta)
@@ -42,5 +42,14 @@ func TestInlines(t *testing.T) {
 	in := d.Slides[0].Blocks[0].(*Paragraph).Text
 	if !in[0].Bold || in[0].Text != "bold" || in[1].Text != "text and " || !in[2].Code || in[4].Link != "http://x" {
 		t.Errorf("%+v", in)
+	}
+}
+
+func TestLayoutDirective(t *testing.T) {
+	if n, ok := LayoutDirective("  <!--LAYOUT:image-left-->"); !ok || n != "image-left" {
+		t.Errorf("%q %v", n, ok)
+	}
+	if _, ok := LayoutDirective("<!-- explain the layout: briefly -->"); ok {
+		t.Error("a note was taken for a directive")
 	}
 }

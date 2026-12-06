@@ -16,6 +16,15 @@ deck4win has its own Markdown-to-slide engine. It does not use Marp, Marpit,
 Hugo or a browser: text is measured with the fonts' own metrics, so the preview,
 the presentation and the PDF break their lines in the same places.
 
+## Documentation
+
+- [Writing decks](docs/decks.md): the deck format, from front matter to
+  pictures, and how layouts are chosen.
+- [Themes](docs/themes.md): the theme language, in detail, with a complete
+  example theme.
+- [Coming from Marp](docs/coming-from-marp.md): how deck4win differs from
+  Marpit, and how to move decks and themes over.
+
 ## A deck
 
 ```markdown
@@ -106,74 +115,27 @@ in your CSS editor; the preview follows when you save it.
 
 ### The theme language
 
-A theme is a subset of CSS, with two additions: regions and layouts.
+A theme is a dialect of CSS. It places **regions**, fixed boxes on the slide,
+groups them into **layouts**, and styles the Markdown elements:
 
 ```css
-@import "default";            /* start from another theme */
+@import "default";                     /* build on a built-in theme */
 
-@font-face { font-family: "Brand"; src: url("brand.ttf"); }
+@slide { --accent: #c2410c; font-family: "Segoe UI", sans-serif; }
 
-@slide {                      /* the slide and the defaults for its text */
-  --accent: #c2410c;          /* custom properties, used with var() */
-  width: 1280px;
-  height: 720px;
-  background: #fff;
-  font-family: "Brand", "Segoe UI", sans-serif;
-  font-size: 30px;
-  color: #222;
-}
-
-h1 { font-size: 56px; color: var(--accent); }
-li::marker { color: var(--accent); }
-
-/* A region is a box on the slide, named by a class. */
-.footer {
-  content: "{footer}";
-  left: 64px; top: 664px; width: 860px; height: 40px;
-  font-size: 18px;
-}
-
-@layout default {
-  .title { content: title; left: 64px; top: 40px; width: 1152px; height: 112px; vertical-align: bottom; }
-  .body  { content: body;  left: 64px; top: 176px; width: 1152px; height: 476px; }
-}
+h2 { color: var(--accent); }
+.footer { content: "{footer}"; left: 64px; top: 664px; width: 860px; height: 40px; }
 
 @layout columns extends default {
   .body  { display: none; }
   .left  { content: part 1; left: 64px;  top: 176px; width: 556px; height: 476px; }
   .right { content: part 2; left: 660px; top: 176px; width: 556px; height: 476px; }
-  .left h3 { color: var(--accent); }   /* an element in one region */
 }
 ```
 
-Regions outside a layout are on every slide; a layout can hide one with
-`display: none`. A layout that `extends` another gets its regions and rules
-and can change them.
-
-The `content` of a region says what goes in it:
-
-| `content`             | What                                                    |
-| --------------------- | ------------------------------------------------------- |
-| `title`               | the heading the slide starts with                       |
-| `body`                | the rest of the slide                                   |
-| `part 1`, `part 2`... | one part of the slide; extra parts go in the last one   |
-| `images`              | the pictures, taken out of the body                     |
-| `"text {key}"`        | a template with front matter values, `{page}`, `{pages}`; `\A` is a new line. Skipped when all its values are empty |
-| `url(file.png)`       | a picture of the theme, such as a logo                  |
-| none                  | a shape: only its background                            |
-
-Regions take `left`, `top`, `right`, `bottom`, `width`, `height` (px or % of
-the slide), `padding`, `background`, `border-radius`,
-`vertical-align` (top, middle, bottom), `text-align`, `gap` and, for pictures,
-`object-fit` (contain, cover, fill). Text that does not fit is made smaller
-until it does; `fit: none` turns that off. Elements take the usual text
-properties: `font-family`, `font-size`, `font-weight`, `font-style`, `color`,
-`line-height`, `text-align`, `text-transform`, `text-decoration`,
-`letter-spacing`, `background`, `padding`, `margin`, `border-left`,
-`border-bottom`, `border-radius` and, for lists, `list-style-type`. Lengths are px, em, rem or %.
-
-`deck4win-cli -print-theme default` prints the default theme, which uses all
-of the above.
+[Themes](docs/themes.md) describes all of it: regions and what they can
+show, layouts and `extends`, templates, every element and property, fonts,
+backgrounds, pictures, and how content is shrunk to fit.
 
 ## Keys
 

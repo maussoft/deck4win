@@ -16,7 +16,17 @@ var md = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Striket
 
 // directive is <!-- layout: name -->, the only thing a slide may say about
 // its look.
-var directive = regexp.MustCompile(`^<!--\s*layout\s*:\s*([A-Za-z0-9_-]+)\s*-->$`)
+var directive = regexp.MustCompile(`(?i)^<!--\s*layout\s*:\s*([A-Za-z0-9_-]+)\s*-->$`)
+
+// LayoutDirective returns the layout a line names when the line is a
+// layout directive, such as <!-- layout: columns -->.
+func LayoutDirective(line string) (string, bool) {
+	m := directive.FindStringSubmatch(strings.TrimSpace(line))
+	if m == nil {
+		return "", false
+	}
+	return strings.ToLower(m[1]), true
+}
 
 func parseSlide(s *Slide, src string) {
 	b := []byte(src)

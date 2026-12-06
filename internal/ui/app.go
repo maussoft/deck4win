@@ -639,7 +639,7 @@ func (a *App) setLayout(name string) {
 	lines := strings.Split(a.text, "\n")
 	for i := s.Line; i <= s.EndLine && i < len(lines); i++ {
 		t := strings.TrimSpace(lines[i])
-		if strings.HasPrefix(t, "<!--") && strings.Contains(t, "layout") && strings.HasSuffix(t, "-->") {
+		if _, ok := deck.LayoutDirective(t); ok {
 			if name == "" {
 				a.replaceLines(i, i+1, "")
 			} else {
