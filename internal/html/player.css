@@ -1,0 +1,39 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+.defs { position: absolute; width: 0; height: 0; }
+.slide { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
+.slide.on { display: block; }
+.sel { fill: transparent; font-family: sans-serif; white-space: pre; }
+.sel::selection { fill: transparent; background: rgba(0, 120, 215, .35); }
+.link { fill: transparent; cursor: pointer; }
+#counter { position: fixed; right: 12px; bottom: 8px; font-size: 13px; color: #aaa; background: rgba(0, 0, 0, .6);
+  padding: 3px 9px; border-radius: 4px; opacity: 0; transition: opacity .5s; pointer-events: none; }
+#counter.on { opacity: 1; transition: none; }
+#cover { position: fixed; inset: 0; display: none; }
+#bar, #nextlabel, #end, #notes { display: none; }
+
+/* The speaker view: the slide on the left, the next slide and the notes on
+   the right, the position and the time above. */
+body.speaker { background: #1e1e1e; color: #ddd; }
+body.speaker #cover, body.speaker #counter { display: none !important; }
+body.speaker #bar { display: flex; position: fixed; left: 0; right: 0; top: 0; height: 48px; align-items: center;
+  gap: 32px; padding: 0 20px; font-size: 22px; background: #111; }
+body.speaker #pos { flex: 1; }
+body.speaker #pos .blank { margin-left: 16px; padding: 1px 8px; border-radius: 4px; font-size: 15px; background: #c2410c; color: #fff; }
+body.speaker #timer { cursor: pointer; font-variant-numeric: tabular-nums; color: #fff; }
+body.speaker #clock { font-variant-numeric: tabular-nums; color: #999; }
+body.speaker .slide.on { display: block; left: 16px; top: 64px; width: calc(62% - 24px); height: calc(100% - 80px); }
+body.speaker .slide.next { display: block; left: 62%; top: 92px; width: calc(38% - 16px); height: calc(38vh - 40px); }
+body.speaker #nextlabel, body.speaker #end { display: block; position: fixed; left: 62%; font-size: 15px; color: #999; }
+body.speaker #nextlabel { top: 64px; }
+body.speaker #end { top: 92px; width: calc(38% - 16px); height: calc(38vh - 40px); display: none; align-items: center;
+  justify-content: center; border: 1px dashed #555; }
+body.speaker.last #end { display: flex; }
+body.speaker #notes { display: block; position: fixed; left: 62%; right: 16px; top: calc(38vh + 68px); bottom: 16px;
+  overflow: auto; white-space: pre-wrap; font-size: 24px; line-height: 1.4; color: #eee; }
+body.speaker #notes:empty::before { content: "No notes for this slide."; color: #777; font-style: italic; }
+
+@media print {
+  html, body { height: auto; overflow: visible; background: none; }
+  .slide, body.speaker .slide.on, body.speaker .slide.next { position: static; display: block; width: 100%; height: auto; break-after: page; }
+  #counter, #cover, #bar, #nextlabel, #end, #notes { display: none !important; }
+}

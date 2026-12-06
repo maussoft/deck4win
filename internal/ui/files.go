@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maussoft/deck4win/internal/html"
 	"github.com/maussoft/deck4win/internal/pdf"
 	"github.com/maussoft/deck4win/internal/raster"
 	"github.com/rodrigocfd/windigo/co"
@@ -323,6 +324,36 @@ func (a *App) exportPDF() {
 		return
 	}
 	ret, _ := a.wnd.Hwnd().MessageBox(fmt.Sprintf("%s is saved, %d slides.\n\nOpen it now?", filepath.Base(path), len(pages)),
+		appName, co.MB_YESNO|co.MB_ICONINFORMATION)
+	if ret == co.ID_YES {
+		shellOpen(a.wnd.Hwnd(), path)
+	}
+}
+
+// exportHTML saves the deck as one HTML file that plays it in a browser.
+// The file type picks whether the speaker notes go in.
+func (a *App) exportHTML() {
+	a.reparse()
+	path, kind, ok := saveFileDialog(a.wnd.Hwnd(), a.path, a.baseName(),
+		[]winsh.COMDLG_FILTERSPEC{
+			{Name: "Web page with speaker notes (*.html)", Spec: "*.html;*.htm"},
+			{Name: "Web page without speaker notes (*.html)", Spec: "*.html;*.htm"},
+		}, []string{"html", "html"}, 0)
+	if !ok {
+		return
+	}
+	restore := waitCursor()
+	pages := a.r.Pages(a.doc)
+	data, err := html.Write(pages, a.doc.Deck.Meta["title"], a.doc.Deck.Meta["author"], kind == 0)
+	if err == nil {
+		err = writeFileAtomic(path, data)
+	}
+	restore()
+	if err != nil {
+		a.fileError("export", path, err)
+		return
+	}
+	ret, _ := a.wnd.Hwnd().MessageBox(fmt.Sprintf("%s is saved, %d slides.\n\nOpen it in the browser now?", filepath.Base(path), len(pages)),
 		appName, co.MB_YESNO|co.MB_ICONINFORMATION)
 	if ret == co.ID_YES {
 		shellOpen(a.wnd.Hwnd(), path)

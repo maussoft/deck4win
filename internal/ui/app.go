@@ -44,6 +44,7 @@ const (
 	cmdSaveAs
 	cmdExportPDF
 	cmdExportPictures
+	cmdExportHTML
 	cmdExit
 	cmdUndo
 	cmdRedo
@@ -372,6 +373,8 @@ func (a *App) command(id uint16) {
 		a.exportPDF()
 	case cmdExportPictures:
 		a.exportPictures()
+	case cmdExportHTML:
+		a.exportHTML()
 	case cmdExit:
 		a.wnd.Hwnd().PostMessage(co.WM_CLOSE, 0, 0)
 	case cmdUndo:
@@ -1044,7 +1047,7 @@ func (a *App) menuBar(index int, at win.POINT) {
 	case 0: // File
 		items(m, cmdNew, "&New\tCtrl+N", cmdNewWindow, "New &window\tCtrl+Shift+N", cmdOpen, "&Open...\tCtrl+O",
 			cmdSave, "&Save\tCtrl+S", cmdSaveAs, "Save &as...\tCtrl+Shift+S", nil,
-			cmdExportPDF, "&Export to PDF...", cmdExportPictures, "Export as &pictures...")
+			cmdExportPDF, "&Export to PDF...", cmdExportPictures, "Export as &pictures...", cmdExportHTML, "Export to &HTML...")
 		if len(a.cfg.Recent) > 0 {
 			recent, _ := win.CreatePopupMenu()
 			for i, p := range a.cfg.Recent {

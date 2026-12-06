@@ -305,8 +305,11 @@ Mention the new contract with the city.
 <!-- Ask for questions. -->
 ```
 
-- Notes are shown below the preview in the app (View, Speaker notes), and
-  are never on the slide, in the presentation or in the PDF.
+- Notes are shown below the preview in the app (View, Speaker notes) and in
+  the speaker view of an HTML export. They are never on the slide, in the
+  presentation or in the PDF. An HTML export contains them, unless it is
+  made without speaker notes (a file type in the save dialog, or
+  `deck4win-cli -no-notes`).
 - A slide can have several notes; they are shown in order, with a blank
   line between them.
 - A note can span several lines.
@@ -448,7 +451,8 @@ func main() {
 | `<info@example.com>`             | a mail link           | `a`           |
 | `\*`                             | a literal `*`         |               |
 
-Links are clickable in the PDF. On the screen they are only styled.
+Links are clickable in the PDF and in an HTML export. In the app they are
+only styled.
 
 Characters a font lacks (such as symbols or emoji) are taken from another
 installed font that has them.
@@ -545,5 +549,6 @@ themes. Open it in deck4win, or render it:
 
 ```sh
 deck4win-cli examples/demo.md demo.pdf
+deck4win-cli examples/demo.md demo.html
 deck4win-cli -theme paper examples/demo.md demo-paper.pdf
 ```

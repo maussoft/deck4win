@@ -1,6 +1,8 @@
 // Command deck4win-cli renders a deck without the window, on any system:
 //
 //	deck4win-cli deck.md deck.pdf        all slides as PDF
+//	deck4win-cli deck.md deck.html       all slides as one HTML file to play in a browser
+//	deck4win-cli -no-notes deck.md deck.html   the same, without the speaker notes
 //	deck4win-cli deck.md slide.png       the first slide (or -slide n) as PNG
 //	deck4win-cli deck.md folder/         every slide as folder/slide-01.png ...
 //	deck4win-cli -theme dark deck.md out.pdf   with another theme
@@ -16,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/maussoft/deck4win/internal/html"
 	"github.com/maussoft/deck4win/internal/pdf"
 	"github.com/maussoft/deck4win/internal/raster"
 	"github.com/maussoft/deck4win/internal/render"
@@ -26,10 +29,11 @@ func main() {
 	scale := flag.Float64("scale", 1, "the size of PNG images, times the slide size")
 	slide := flag.Int("slide", 1, "the slide of a single PNG")
 	themeName := flag.String("theme", "", "use this theme instead of the deck's")
+	noNotes := flag.Bool("no-notes", false, "leave the speaker notes out of an HTML file")
 	themes := flag.Bool("themes", false, "list the built-in themes")
 	printTheme := flag.String("print-theme", "", "print the CSS of a built-in theme")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: deck4win-cli [-theme name] [-scale n] [-slide n] deck.md out.pdf|out.png|folder/")
+		fmt.Fprintln(os.Stderr, "usage: deck4win-cli [-theme name] [-scale n] [-slide n] [-no-notes] deck.md out.pdf|out.html|out.png|folder/")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -74,6 +78,14 @@ func main() {
 	switch {
 	case strings.EqualFold(filepath.Ext(out), ".pdf"):
 		data, err := pdf.Write(pages, doc.Deck.Meta["title"], doc.Deck.Meta["author"])
+		if err == nil {
+			err = os.WriteFile(out, data, 0o644)
+		}
+		if err != nil {
+			fail(err)
+		}
+	case strings.EqualFold(filepath.Ext(out), ".html") || strings.EqualFold(filepath.Ext(out), ".htm"):
+		data, err := html.Write(pages, doc.Deck.Meta["title"], doc.Deck.Meta["author"], !*noNotes)
 		if err == nil {
 			err = os.WriteFile(out, data, 0o644)
 		}

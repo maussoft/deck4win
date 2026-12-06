@@ -10,7 +10,8 @@ like theirs.
 
 The window shows the Markdown on the left and the slide the caret is on at the
 right, with its speaker notes below. F5 presents the deck full screen, on the
-second screen when there is one. File, Export makes a PDF or a PNG per slide.
+second screen when there is one. File, Export makes a PDF, a PNG per slide, or one HTML file that
+plays the deck in a browser, with a speaker view.
 
 deck4win has its own Markdown-to-slide engine. It does not use Marp, Marpit,
 Hugo or a browser: text is measured with the fonts' own metrics, so the preview,
@@ -151,12 +152,33 @@ While presenting: the arrows, Space, PgUp/PgDn and the mouse move between
 slides, a number and Enter go to that slide, Home and End to the first and
 last, B and W show a black or white screen, Esc ends.
 
+### Playing an HTML export
+
+File, Export to HTML (or `deck4win-cli deck.md deck.html`) writes one HTML
+file with everything in it: the slides, their fonts (as outlines) and their
+pictures. Open it in any browser, no internet needed. The slides look as
+they do in the app and the PDF.
+
+The file plays in two windows. The one you open is the display, for the
+audience: F makes it full screen. S opens the speaker view, a second window
+with the slide, the next slide, the speaker notes, a timer (click it to
+start again) and the clock. Move through the deck in either window and the
+other one follows, so you can keep the display on the projector and work
+from the speaker view. The keys are those of the presentation above, and a
+click or a swipe moves on too. The browser may ask to allow pop-ups for the
+speaker view.
+
+The speaker notes are in the file, so anyone who gets it can read them. To
+hand out a deck without them, pick "Web page without speaker notes" as the
+type in the save dialog, or give `deck4win-cli` the `-no-notes` flag.
+
 ## Command line
 
 `deck4win-cli` renders a deck without Windows, for scripts and CI:
 
 ```sh
 go run ./cmd/deck4win-cli deck.md deck.pdf
+go run ./cmd/deck4win-cli deck.md deck.html          # one file, plays in a browser
 go run ./cmd/deck4win-cli -scale 1.5 deck.md out/     # out/slide-01.png ...
 go run ./cmd/deck4win-cli -theme dark -slide 3 deck.md slide3.png
 ```
