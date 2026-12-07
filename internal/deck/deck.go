@@ -42,7 +42,11 @@ type Slide struct {
 	// Transition is the transition the slide comes in with (transition:
 	// fade), or "" for the one of the deck or the theme.
 	Transition string
-	Blocks     []Block
+	// Build is how the items of its lists that build come in, one at a
+	// time: appear, fade or slide; "" when the lists do not build, unless
+	// they are written with * or 1) (then they fade).
+	Build  string
+	Blocks []Block
 	// Notes are the speaker notes: the notes field, and HTML comments
 	// other than a layout directive (as in Marpit).
 	Notes []string
@@ -196,7 +200,8 @@ func Parse(src string) *Deck {
 		if !ok {
 			build = d.Meta["build"]
 		}
-		parseSlide(s, strings.Join(lines[from:to], "\n"), truth(build))
+		s.Build = BuildKind(build)
+		parseSlide(s, strings.Join(lines[from:to], "\n"), s.Build != "")
 		d.Slides = append(d.Slides, s)
 	}
 	for i := start; i < len(lines); i++ {
@@ -268,6 +273,24 @@ func hasContent(lines []string) bool {
 		}
 	}
 	return false
+}
+
+// Builds are the values of build: other than no, the way the items of
+// lists come in one at a time.
+var Builds = []string{"no", "appear", "fade", "slide"}
+
+// BuildKind reads a build value: "" for no build, else appear, fade or
+// slide. yes (and true, on, lists) is fade.
+func BuildKind(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "appear", "fade", "slide":
+		return v
+	}
+	if truth(v) {
+		return "fade"
+	}
+	return ""
 }
 
 func truth(v string) bool {

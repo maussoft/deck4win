@@ -27,6 +27,47 @@ type Page struct {
 	// that are not in it are there from the start.
 	Steps int
 	Step  map[Item]int
+	// Build is how an item comes in at its step: appear, fade or slide.
+	Build string
+}
+
+// StepBox is the box around the items that come in at a build step, empty
+// when there are none.
+func (p *Page) StepBox(step int) Box {
+	var b Box
+	add := func(x, y, w, h float64) {
+		if b.Empty() {
+			b = Box{x, y, w, h}
+			return
+		}
+		x2, y2 := max(b.X+b.W, x+w), max(b.Y+b.H, y+h)
+		b.X, b.Y = min(b.X, x), min(b.Y, y)
+		b.W, b.H = x2-b.X, y2-b.Y
+	}
+	for it, s := range p.Step {
+		if s != step {
+			continue
+		}
+		switch v := it.(type) {
+		case *Rect:
+			add(v.X, v.Y, v.W, v.H)
+		case *Picture:
+			add(v.X, v.Y, v.W, v.H)
+		case *Text:
+			// Y is the baseline: the box reaches a size up and a third down.
+			w := 0.0
+			for _, r := range v.Text {
+				if v.Face.Font != nil {
+					w += v.Face.Font.Advance(r) * v.Size
+				} else {
+					w += v.Size * 0.6
+				}
+				w += v.Spacing
+			}
+			add(v.X, v.Y-v.Size, w, v.Size*1.35)
+		}
+	}
+	return b
 }
 
 // At returns the page as it is shown at a build step: 0 before the first

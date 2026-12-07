@@ -60,6 +60,10 @@ const (
 	cmdNextSlide
 	cmdFirstSlide
 	cmdLastSlide
+	cmdDuplicateSlide
+	cmdDeleteSlide
+	cmdMoveSlideUp
+	cmdMoveSlideDown
 	cmdThemeMenu
 	cmdLayoutMenu
 	cmdEditTheme
@@ -68,12 +72,9 @@ const (
 	cmdPresent
 	cmdPresentHere
 	cmdPresentScreen
-	cmdNotes
 	cmdStatusBar
-	cmdWordWrap
 	cmdZoomIn
 	cmdZoomOut
-	cmdSlideMode
 	cmdBold
 	cmdItalic
 	cmdStrike
@@ -175,14 +176,11 @@ func accelerators() win.HACCEL {
 		win.ACCEL{FVirt: ctrlShift, Key: key('S'), Cmd: cmdSaveAs},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F12, Cmd: cmdSaveAs},
 		win.ACCEL{FVirt: ctrl, Key: key('W'), Cmd: cmdExit},
-		win.ACCEL{FVirt: ctrl, Key: key('F'), Cmd: cmdFind},
-		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F3, Cmd: cmdFindNext},
-		win.ACCEL{FVirt: ctrl, Key: key('H'), Cmd: cmdReplace},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_RETURN, Cmd: cmdNewSlide},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_PRIOR, Cmd: cmdPrevSlide},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_NEXT, Cmd: cmdNextSlide},
 		win.ACCEL{FVirt: ctrl, Key: key('R'), Cmd: cmdReload},
-		win.ACCEL{FVirt: ctrlShift, Key: key('E'), Cmd: cmdSlideMode},
+		win.ACCEL{FVirt: ctrlShift, Key: key('D'), Cmd: cmdDuplicateSlide},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F5, Cmd: cmdPresent},
 		win.ACCEL{FVirt: shift, Key: co.VK_F5, Cmd: cmdPresentHere},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_PLUS, Cmd: cmdZoomIn},
@@ -209,7 +207,7 @@ func (a *App) events(opts Options) {
 		a.sm.create()
 		a.restoreWindow()
 		procDragAcceptFiles.Call(uintptr(a.wnd.Hwnd()), 1)
-		a.pv.showNotes = a.cfg.Notes
+		a.pv.showNotes = false // the notes have a box of their own
 		a.pv.OnWheel = func(delta int) {
 			if delta < 0 {
 				a.command(cmdNextSlide)
@@ -229,10 +227,7 @@ func (a *App) events(opts Options) {
 	on.Wm(wmStart, func(_ ui.Wm) uintptr {
 		a.ed.Hwnd().SetFocus()
 		a.start(opts)
-		if a.cfg.SlideMode {
-			a.sm.setOn(true)
-		}
-		a.updateModeButtons()
+		a.sm.setOn(true)
 		return 0
 	})
 	on.WmSize(func(p ui.WmSize) {
@@ -437,6 +432,33 @@ func (a *App) command(id uint16) {
 	case cmdNextSlide:
 		a.reparse()
 		a.goToSlide(a.slide + 1)
+	case cmdDuplicateSlide:
+		a.slideOp(func(d *deck.Document, i int) int {
+			c := *d.Slides[i]
+			c.Parts = append([]string(nil), c.Parts...)
+			d.Slides = append(d.Slides[:i+1], append([]*deck.SlideDoc{&c}, d.Slides[i+1:]...)...)
+			return i + 1
+		})
+	case cmdDeleteSlide:
+		a.slideOp(func(d *deck.Document, i int) int {
+			if len(d.Slides) < 2 {
+				return -1
+			}
+			d.Slides = append(d.Slides[:i], d.Slides[i+1:]...)
+			return min(i, len(d.Slides)-1)
+		})
+	case cmdMoveSlideUp, cmdMoveSlideDown:
+		a.slideOp(func(d *deck.Document, i int) int {
+			j := i - 1
+			if id == cmdMoveSlideDown {
+				j = i + 1
+			}
+			if j < 0 || j >= len(d.Slides) {
+				return -1
+			}
+			d.Slides[i], d.Slides[j] = d.Slides[j], d.Slides[i]
+			return j
+		})
 	case cmdFirstSlide:
 		a.goToSlide(0)
 	case cmdLastSlide:
@@ -462,21 +484,9 @@ func (a *App) command(id uint16) {
 		a.present(a.slide)
 	case cmdPresentScreen:
 		a.cfg.PresentHere = !a.cfg.PresentHere
-	case cmdNotes:
-		a.cfg.Notes = !a.cfg.Notes
-		a.pv.showNotes = a.cfg.Notes
-		invalidate(a.pv.Hwnd())
 	case cmdStatusBar:
 		a.cfg.StatusBar = !a.cfg.StatusBar
 		a.layout()
-	case cmdWordWrap:
-		a.cfg.WordWrap = !a.cfg.WordWrap
-		a.ed.SetWrap(a.cfg.WordWrap)
-	case cmdSlideMode:
-		a.cfg.SlideMode = !a.sm.on
-		a.sm.setOn(a.cfg.SlideMode)
-		a.updateModeButtons()
-		return
 	case cmdZoomIn:
 		a.zoom(1)
 	case cmdZoomOut:
@@ -499,13 +509,41 @@ func (a *App) command(id uint16) {
 	}
 }
 
-// updateModeButtons shows which mode is on in the toolbar: the formatting
-// buttons only work in the slide editor.
-func (a *App) updateModeButtons() {
-	a.tb.SetChecked(cmdSlideMode, a.sm.on)
-	for id := cmdBold; id <= cmdOutdent; id++ {
-		a.tb.SetEnabled(id, a.sm.on)
+// setDeckMeta sets a field of the document meta; "" removes it. A
+// transition keeps its duration when only the duration would change.
+func (a *App) setDeckMeta(key, value string) {
+	a.reparse()
+	d := deck.ParseDocument(a.text)
+	if key == "transition" && value != "" && firstWord(d.Get(key)) == value {
+		return
 	}
+	d.Set(key, value)
+	a.ed.SetSelection(0, a.ed.TextLength())
+	a.ed.ReplaceSelection(strings.ReplaceAll(d.Format(), "\n", "\r"))
+	a.reparse()
+	a.sm.loaded = -1
+	a.goToSlide(a.slide)
+}
+
+// slideOp changes the order of the slides: op changes the deck as a
+// document and returns the slide to show, or -1 to change nothing. The
+// whole change is one undo step.
+func (a *App) slideOp(op func(d *deck.Document, i int) int) {
+	a.reparse()
+	d := deck.ParseDocument(a.text)
+	if len(d.Slides) == 0 {
+		return
+	}
+	i := max(0, min(a.slide, len(d.Slides)-1))
+	j := op(d, i)
+	if j < 0 {
+		return
+	}
+	a.ed.SetSelection(0, a.ed.TextLength())
+	a.ed.ReplaceSelection(strings.ReplaceAll(d.Format(), "\n", "\r"))
+	a.reparse()
+	a.sm.loaded = -1
+	a.goToSlide(j)
 }
 
 // ---- the deck ----
@@ -1141,13 +1179,10 @@ func (a *App) menuBar(index int, at win.POINT) {
 	case 1: // Edit
 		items(m, cmdUndo, "&Undo\tCtrl+Z", cmdRedo, "&Redo\tCtrl+Y", nil, cmdCut, "Cu&t\tCtrl+X", cmdCopy, "&Copy\tCtrl+C",
 			cmdPaste, "&Paste\tCtrl+V", nil, cmdSelectAll, "Select &all\tCtrl+A", nil,
-			cmdFind, "&Find...\tCtrl+F", cmdFindNext, "Find &next\tF3", cmdReplace, "R&eplace...\tCtrl+H")
-		enableItems(m, a.ed.CanUndo(), cmdUndo)
-		enableItems(m, a.ed.CanRedo(), cmdRedo)
-		enableItems(m, a.ed.HasSelection(), cmdCut, cmdCopy)
-		enableItems(m, a.ed.CanPaste(), cmdPaste)
+		)
 	case 2: // Slide
-		items(m, cmdNewSlide, "&New slide\tCtrl+Enter", nil, cmdPrevSlide, "&Previous slide\tCtrl+PgUp",
+		a.slideItems(m)
+		items(m, nil, cmdPrevSlide, "&Previous slide\tCtrl+PgUp",
 			cmdNextSlide, "Ne&xt slide\tCtrl+PgDn", cmdFirstSlide, "&First slide", cmdLastSlide, "&Last slide", nil,
 			a.layoutMenu(), "L&ayout")
 	case 3: // Theme
@@ -1156,14 +1191,10 @@ func (a *App) menuBar(index int, at win.POINT) {
 	case 4: // View
 		items(m, cmdPresent, "&Present\tF5", cmdPresentHere, "Present from this &slide\tShift+F5",
 			cmdPresentScreen, "Present on this scr&een", nil,
-			cmdSlideMode, "Slide &editor\tCtrl+Shift+E", nil,
-			cmdNotes, "Speaker &notes", cmdStatusBar, "S&tatus bar", cmdWordWrap, "&Word wrap", nil,
+			cmdStatusBar, "S&tatus bar", nil,
 			cmdZoomIn, "&Bigger text\tCtrl+=", cmdZoomOut, "S&maller text\tCtrl+-")
 		m.CheckMenuItemByCmd(a.cfg.PresentHere, cmdPresentScreen)
-		m.CheckMenuItemByCmd(a.cfg.Notes, cmdNotes)
 		m.CheckMenuItemByCmd(a.cfg.StatusBar, cmdStatusBar)
-		m.CheckMenuItemByCmd(a.cfg.WordWrap, cmdWordWrap)
-		m.CheckMenuItemByCmd(a.sm.on, cmdSlideMode)
 	case 5: // Help
 		items(m, cmdHelp, "&Help\tF1", cmdUpdate, "Check for up&dates...", nil, cmdAbout, "&About "+appName)
 	}
@@ -1186,6 +1217,18 @@ func (a *App) contextMenu(pt win.POINT) {
 	enableItems(m, a.ed.HasSelection(), cmdCut, cmdCopy)
 	enableItems(m, a.ed.CanPaste(), cmdPaste)
 	a.choose(a.popup(m, pt))
+}
+
+// slideItems adds the commands on the current slide to a menu.
+func (a *App) slideItems(m win.HMENU) {
+	n := len(a.doc.Deck.Slides)
+	items(m, cmdNewSlide, "&New slide\tCtrl+Enter", cmdDuplicateSlide, "&Duplicate slide\tCtrl+Shift+D",
+		cmdDeleteSlide, "Dele&te slide\tDel", nil,
+		cmdMoveSlideUp, "Move &up\tCtrl+Up", cmdMoveSlideDown, "Move do&wn\tCtrl+Down")
+	enableItems(m, n > 1, cmdDeleteSlide)
+	enableItems(m, a.slide > 0, cmdMoveSlideUp)
+	enableItems(m, a.slide < n-1, cmdMoveSlideDown)
+	enableItems(m, n > 0, cmdDuplicateSlide)
 }
 
 func enableItems(m win.HMENU, enable bool, ids ...uint16) {

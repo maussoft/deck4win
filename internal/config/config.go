@@ -22,10 +22,7 @@ type Settings struct {
 	StatusBar bool    `json:"statusBar"`
 	Notes     bool    `json:"notes"`    // the speaker notes under the preview
 	WordWrap  bool    `json:"wordWrap"` // in the editor
-	// SlideMode edits the deck a slide at a time, in boxes, instead of as
-	// Markdown.
-	SlideMode bool `json:"slideMode"`
-	FontSize  int  `json:"fontSize"` // of the editor, in points
+	FontSize  int     `json:"fontSize"` // of the editor, in points
 	// PresentHere presents on the screen of the window, also when there
 	// is another screen.
 	PresentHere bool `json:"presentHere"`

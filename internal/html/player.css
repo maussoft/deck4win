@@ -4,8 +4,11 @@ html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-f
 .slide.on { display: block; z-index: 1; }
 .slide.out { display: block; z-index: 0; }
 /* Items of lists that build, before their step. */
-.slide [data-step] { transition: opacity .25s; }
+.slide [data-step] { transition: opacity .3s, transform .3s ease-out; }
 .slide [data-step].hide { opacity: 0; }
+.slide[data-build=appear] [data-step] { transition: none; }
+.slide[data-build=slide] [data-step].hide { transform: translateX(-76px); }
+@media (prefers-reduced-motion: reduce) { .slide [data-step] { transition: none; } }
 .sel { fill: transparent; font-family: sans-serif; white-space: pre; }
 .sel::selection { fill: transparent; background: rgba(0, 120, 215, .35); }
 .link { fill: transparent; cursor: pointer; }
@@ -35,7 +38,7 @@ body.speaker.last #end { display: flex; }
 body.speaker #notes { display: block; position: fixed; left: 62%; right: 16px; top: calc(38vh + 68px); bottom: 16px;
   overflow: auto; white-space: pre-wrap; font-size: 24px; line-height: 1.4; color: #eee; }
 /* The speaker sees what is still to come, faintly. */
-body.speaker .slide [data-step].hide { opacity: .25; }
+body.speaker .slide [data-step].hide { opacity: .25; transform: none; }
 body.speaker #notes:empty::before { content: "No notes for this slide."; color: #777; font-style: italic; }
 
 @media print {

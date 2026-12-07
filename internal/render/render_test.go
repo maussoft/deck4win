@@ -91,6 +91,29 @@ func TestStepsAndTransitions(t *testing.T) {
 	}
 }
 
+func TestBuildKindAndStepBox(t *testing.T) {
+	r := New()
+	doc := r.Open("---\nbuild: slide\n---\n\n## S\n\n- one\n- two\n- three\n\n---\n\n## T\n\n* x\n* y\n", "")
+	p := r.Slide(doc.Deck, doc.Theme, 0, "")
+	if p.Build != "slide" || p.Steps != 3 {
+		t.Fatalf("slide 1: %q, %d steps", p.Build, p.Steps)
+	}
+	prevY := -1.0
+	for s := 1; s <= p.Steps; s++ {
+		b := p.StepBox(s)
+		if b.Empty() || b.Y <= prevY {
+			t.Errorf("step %d: %+v after %v", s, b, prevY)
+		}
+		prevY = b.Y
+	}
+	if !p.StepBox(0).Empty() && p.StepBox(4).W != 0 {
+		t.Error("a box for a step that does not exist")
+	}
+	if p := r.Slide(doc.Deck, doc.Theme, 1, ""); p.Build != "slide" {
+		t.Errorf("slide 2: %q; the deck's build", p.Build)
+	}
+}
+
 func TestNumberingAndOverrides(t *testing.T) {
 	r := New()
 	src := "---\nfooter: Deck\n---\n\n# T\n\n---\nnumbering: skip\nfooter: Special\n---\n\n## A\n\n---\n\n## B\n"

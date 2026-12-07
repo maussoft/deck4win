@@ -25,6 +25,11 @@ the presentation and the PDF break their lines in the same places.
   example theme.
 - [Coming from Marp](docs/coming-from-marp.md): how deck4win differs from
   Marpit, and how to move decks and themes over.
+- [The .deck file](docs/deck-file.md) (draft): a deck as a ZIP of one
+  Markdown file per slide, an `index.md` listing them, and its pictures and
+  theme.
+- [The .decktheme file](docs/theme-file.md) (draft): a theme as a ZIP of its
+  CSS, pictures and fonts, with a `theme.md` that names and versions it.
 
 ## A deck
 
@@ -75,8 +80,9 @@ The new one takes two.
 - A line with only `---` starts a new slide (not inside a code block).
 - A slide can start with a front matter of its own, the slide meta, ended by
   another `---`: `layout` picks a layout of the theme, `transition` how the
-  slide comes in (`fade`, `push`, `wipe`, `zoom`), `build: yes` makes its
-  lists appear item by item, and `notes` holds the speaker notes (`notes: |`
+  slide comes in (`fade`, `push`, `wipe`, `zoom`), `build` how the points of its
+  lists come in (`no` for all at once, `appear`, `fade` or `slide`, one by
+  one), and `notes` holds the speaker notes (`notes: |`
   for several lines). The layout is the only thing a deck can say about the
   look: it names a layout, it does not describe one.
 - `***` or `___` divides a slide into parts, for columns.
@@ -116,19 +122,27 @@ writes or removes the `layout` field for you.
 
 ## The slide editor
 
-View, Slide editor (Ctrl+Shift+E, or the Slides button) edits the deck a
-slide at a time, in the way of PowerPoint, without the Markdown. A drawer on
-the left shows all slides small; click one to edit it. The slide is shown
-large, and below it every part has a box of its own: the title, a rich
-text box for each column (with bold, italic, strikethrough, code,
-headings, bullets and numbering from the toolbar), and a plain text box for
-the speaker notes. Above them are the slide's transition, numbering,
-whether its lists build, its footer, and buttons to add or remove a column.
+deck4win edits a deck a slide at a time, in the way of PowerPoint:
+
+- **The drawer** on the left shows all slides small; click one to edit it.
+  Its context menu (right-click, or the menu key) adds, duplicates, deletes
+  and moves slides, picks the layout and presents from the slide. Delete
+  removes the slide, Ctrl+Up and Ctrl+Down move it.
+- **The slide** is shown large, and below it every part has a box of its
+  own: the title, a rich text box for each column (with bold, italic,
+  strikethrough, code, headings, bullets and numbering from the toolbar),
+  and a plain text box for the speaker notes.
+- **The property grid** on the right is a table of names and values, as in
+  the Properties window of Visual Basic. Under Slide are the slide's layout,
+  columns, transition, build, numbering, header, footer and background;
+  under Deck the defaults for every slide. An empty value is the default,
+  shown dimmed. Click a value (or press Enter or F2) to change it, Delete to
+  empty it.
 
 The deck stays Markdown: every change is written into the file as the
-slide's meta and content, so the other mode, saving and exporting see it
-at once. Lists written with `*` show as ordinary bullets in the boxes:
-the slide gets "Lists build" instead, so it still builds.
+slide's meta and content, so saving and exporting see it at once. Lists
+written with `*` show as ordinary bullets in the boxes: the slide gets
+`build: yes` instead, so it still builds.
 
 ## Themes
 

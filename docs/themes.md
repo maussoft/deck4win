@@ -92,7 +92,8 @@ deck. Without `theme:` a deck uses `default`. See
 
 Pictures and fonts that a theme uses with `url(...)` are relative to the
 theme file, so a theme can be a folder with its pictures and fonts that you
-copy around as a whole.
+copy around as a whole. [The .decktheme file](theme-file.md) (draft) makes
+that folder a package with a name and a version, in one file.
 
 ## Overview of a theme
 

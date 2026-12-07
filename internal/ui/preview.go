@@ -92,6 +92,26 @@ func (d *dib) alphaBlit(hdc uintptr, x, y, w, h int32, opacity float64) {
 	procDeleteDC.Call(mem)
 }
 
+// alphaBlitPart draws the w by h pixels at sx, sy of a DIB at x, y, with
+// an opacity from 0 to 1.
+func (d *dib) alphaBlitPart(hdc uintptr, x, y, sx, sy, w, h int32, opacity float64) {
+	if d == nil || d.w == 0 || d.h == 0 || w <= 0 || h <= 0 {
+		return
+	}
+	bmp, pix := newDIB(d.w, d.h)
+	if bmp == 0 {
+		return
+	}
+	defer procDeleteObject.Call(bmp)
+	copy(pix, d.pix)
+	mem, _, _ := procCreateCompatibleDC.Call(hdc)
+	old, _, _ := procSelectObject.Call(mem, bmp)
+	alpha := uintptr(max(0, min(255, int(opacity*255+0.5))))
+	procGdiAlphaBlend.Call(hdc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), mem, uintptr(sx), uintptr(sy), uintptr(w), uintptr(h), alpha<<16)
+	procSelectObject.Call(mem, old)
+	procDeleteDC.Call(mem)
+}
+
 // renderDIB draws a page at w by h pixels.
 func renderDIB(p *render.Page, w, h int) *dib {
 	if p == nil || w <= 0 || h <= 0 {

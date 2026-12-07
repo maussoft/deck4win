@@ -107,7 +107,7 @@ func (w *writer) page(b *bytes.Buffer, i int, p *render.Page) {
 		fmt.Fprintf(b, " data-transition=\"%s\" data-duration=\"%s\"", html.EscapeString(p.Transition), num(p.Duration))
 	}
 	if p.Steps > 0 {
-		fmt.Fprintf(b, " data-steps=\"%d\"", p.Steps)
+		fmt.Fprintf(b, " data-steps=\"%d\" data-build=\"%s\"", p.Steps, html.EscapeString(p.Build))
 	}
 	b.WriteString(">\n")
 	fmt.Fprintf(b, "<rect width=\"%s\" height=\"%s\" fill=\"#fff\"/>\n", num(p.W), num(p.H))

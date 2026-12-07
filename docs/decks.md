@@ -117,7 +117,7 @@ event: All hands
 | `date`   | The built-in themes show it on the title slide.                                              |
 | `footer` | The built-in themes show it at the bottom of every slide except the title slide and pictures. |
 | `transition` | The transition of every slide, see [Animations](#animations). Without it: the theme's.  |
-| `build`  | `yes` makes every list of the deck [build](#animations).                                       |
+| `build`  | how the points of every list of the deck come in: `no`, `appear`, `fade` or `slide` ([builds](#animations)) |
 | `numbering` | `hide` or `skip` for every slide, see [Slide meta](#slide-meta).                            |
 | `background` | A picture covering every slide, see [Slide meta](#slide-meta).                             |
 | `header` | Text the built-in themes show at the top of every slide but the title slide and pictures.       |
@@ -227,7 +227,7 @@ Ship the new one.
 | ------------ | -------------------------------------------------------------------------- |
 | `layout`     | a layout of the theme, see [Naming a layout](#naming-a-layout)             |
 | `transition` | how the slide comes in: `none`, `fade`, `push`, `wipe` or `zoom`           |
-| `build`      | `yes`: the lists of the slide appear item by item; `no`: they do not       |
+| `build`      | how the points of its lists come in: `no` (all at once), `appear`, `fade`, `slide` |
 | `notes`      | the speaker notes; use `|` for more than one line                          |
 | `numbering`  | `hide`: no slide number on this slide; `skip`: not counted either          |
 | `background` | a picture covering the slide, behind the content (`background: sky.jpg`)   |
@@ -427,7 +427,8 @@ out to the left), `wipe` (the new slide is uncovered from the left) and
 order of preference:
 
 1. the `transition` of its [meta](#slide-meta);
-2. the `transition` of the document meta, for all slides;
+2. the `transition` of the document meta, for all slides (in the app: the
+   Deck section of the property grid);
 3. the theme's `transition` (see [Themes](themes.md#the-slide-slide)); the
    built-in themes have none.
 
@@ -445,8 +446,21 @@ with `1)` instead of `1.`, as in Marpit:
 * Last
 ```
 
-`build: yes` in a slide's meta makes all its lists build, in the document
-meta all lists of the deck. The next key (→, Space, a click) shows the next
+`build` says how the points of all lists of a slide come in, and in the
+document meta, of all lists of the deck:
+
+| `build`  | The points                                                    |
+| -------- | ------------------------------------------------------------- |
+| `no`     | are all there at once (the default)                           |
+| `appear` | appear one by one, at once                                    |
+| `fade`   | fade in one by one (`yes` is the same)                         |
+| `slide`  | slide in from the left one by one, fading in as they come     |
+
+A slide's `build` overrides the deck's: `build: no` on one slide of a deck
+with `build: slide` shows that slide at once. Lists written with `*` or
+`1)` build with the deck's or the slide's kind, or fade when neither sets
+one. In the app, both are in the property grid, under Slide and under Deck.
+The next key (→, Space, a click) shows the next
 item; when all are shown it goes to the next slide. Going back hides the
 items again, one by one; going back to a previous slide shows it whole. In
 the speaker view of an HTML export, the items still to come are shown
@@ -680,11 +694,14 @@ Problems are shown in the status bar of the app, and printed by
 
 ## A complete example
 
-[`examples/demo.md`](../examples/demo.md) uses every layout of the built-in
-themes. Open it in deck4win, or render it:
+[`examples/demo.md`](../examples/demo.md) is a short tour.
+[`examples/showcase.md`](../examples/showcase.md) uses every layout of the
+built-in themes, every transition and every kind of build, with deck
+defaults and slide overrides; [`examples/builds.md`](../examples/builds.md)
+is a smaller deck about builds. Open them in deck4win, or render them:
 
 ```sh
 deck4win-cli examples/demo.md demo.pdf
-deck4win-cli examples/demo.md demo.html
+deck4win-cli examples/showcase.md showcase.html
 deck4win-cli -theme paper examples/demo.md demo-paper.pdf
 ```

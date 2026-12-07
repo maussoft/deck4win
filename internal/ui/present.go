@@ -23,8 +23,13 @@ const (
 	presentWhite = 2
 )
 
-// buildDuration is how long an item of a list that builds takes to fade in.
-const buildDuration = 0.25
+// buildDuration is how long an item of a list that builds takes to come
+// in; slideIn is how far it comes from when it slides, as a part of the
+// slide's width.
+const (
+	buildDuration = 0.3
+	slideIn       = 0.06
+)
 
 type presenter struct {
 	a       *App
@@ -183,7 +188,18 @@ func (p *presenter) next() {
 	if p.screen == 0 && p.step < p.pages[p.index].Steps {
 		p.stopAnim()
 		p.step++
-		p.startAnim("fade", buildDuration, false, p.index, p.step-1)
+		pg := p.pages[p.index]
+		switch pg.Build {
+		case "appear":
+		case "slide":
+			p.startAnim("build-slide", buildDuration, false, p.index, p.step-1)
+			if p.anim != nil {
+				p.anim.box = pg.StepBox(p.step)
+				p.anim.pageW = pg.W
+			}
+		default:
+			p.startAnim("fade", buildDuration, false, p.index, p.step-1)
+		}
 		invalidate(p.wnd.Hwnd())
 		return
 	}
@@ -305,6 +321,10 @@ type anim struct {
 	fromI [2]int
 	start time.Time
 	dur   time.Duration
+	// box is where the items that come in are, in slide pixels of a
+	// slide pageW wide, for build-slide.
+	box   render.Box
+	pageW float64
 }
 
 func (a *anim) progress() float64 {
@@ -408,6 +428,25 @@ func drawTransition(hdc uintptr, a *anim, from, to *dib, t float64) {
 		from, to, t = to, from, 1-t
 	}
 	switch a.kind {
+	case "build-slide":
+		// The new items slide in from the left and fade in; the rest of
+		// the slide stays as it was.
+		from.blit(hdc, 0, 0)
+		if a.box.Empty() || a.pageW <= 0 {
+			to.alphaBlit(hdc, 0, 0, w, h, t)
+			return
+		}
+		s := float64(w) / a.pageW
+		pad := 4.0
+		x0 := max(0, int32((a.box.X-pad)*s))
+		y0 := max(0, int32((a.box.Y-pad)*s))
+		x1 := min(w, int32((a.box.X+a.box.W+pad)*s+1))
+		y1 := min(h, int32((a.box.Y+a.box.H+pad)*s+1))
+		if x1 <= x0 || y1 <= y0 {
+			return
+		}
+		off := int32((1 - t) * slideIn * float64(w))
+		to.alphaBlitPart(hdc, x0-off, y0, x0, y0, x1-x0, y1-y0, t)
 	case "push":
 		dx := int32(float64(w) * t)
 		from.blit(hdc, -dx, 0)

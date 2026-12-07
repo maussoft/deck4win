@@ -2,11 +2,12 @@
 
 package ui
 
-// The slide editor: a mode in the way of PowerPoint, without the Markdown.
-// A drawer on the left shows the slides small; the current slide is shown
-// large, and below it each part of it has a box of its own: the title, a
-// rich text box per column, and a plain one for the speaker notes, with
-// the slide's meta fields above them.
+// The slide editor, the way the app edits a deck, in the way of
+// PowerPoint: a drawer on the left shows the slides small, with a menu to
+// add, duplicate, move and delete them; the current slide is shown large,
+// and below it each part of it has a box of its own: the title, a rich
+// text box per column, and a plain one for the speaker notes. On the right
+// the slide's meta fields are a property grid, empty for the default.
 //
 // The Markdown stays the document: the (hidden) editor holds it, and every
 // change in a box rewrites the slide in it, as package deck writes a
@@ -27,16 +28,10 @@ import (
 )
 
 const (
-	idTitle      = 2001
-	idNotes      = 2002
-	idTransition = 2003
-	idBuild      = 2004
-	idAddCol     = 2005
-	idDelCol     = 2006
-	idNumbering  = 2007
-	idFooter     = 2008
-	idPart0      = 2100 // + the index of the column
-	maxParts     = 6
+	idTitle  = 2001
+	idNotes  = 2002
+	idPart0  = 2100 // + the index of the column
+	maxParts = 6
 
 	timerSlideEdit = 5
 
@@ -44,9 +39,6 @@ const (
 	cbGetCurSel   = 0x0147
 	cbSetCurSel   = 0x014E
 	cbnSelChange  = 1
-	bmGetCheck    = 0x00F0
-	bmSetCheck    = 0x00F1
-	bnClicked     = 0
 	emSetCueBnr   = 0x1501
 	wmSetFont     = 0x0030
 	wmUndoMsg     = 0x0304
@@ -60,28 +52,59 @@ const (
 	esWantReturn  = 0x1000
 )
 
-// transitionChoices are the items of the transition box; the first is the
-// deck's.
-var transitionChoices = append([]string{"Transition: the deck's"}, deck.Transitions...)
-
-var numberingChoices = []string{"Number: the deck's", "show", "hide", "skip"}
+// slideProps are the rows of the property grid.
+func (sm *slideMode) slideProps() []prop {
+	list := func(l ...string) func() []string { return func() []string { return l } }
+	return []prop{
+		{name: "Slide"},
+		{key: "layout", name: "Layout", help: "How the slide is laid out, from the layouts of the theme. Default: chosen from what is on the slide.",
+			choices: func() []string {
+				if d := sm.a.doc; d != nil && d.Theme != nil {
+					return d.Theme.Layouts()
+				}
+				return nil
+			}},
+		{key: "columns", name: "Columns", help: "The number of columns of content. Fewer joins the text of the last column to the one before it.",
+			choices: list("1", "2", "3", "4", "5", "6"), required: true},
+		{key: "transition", name: "Transition", help: "How the slide comes in when presenting. Default: the deck's.",
+			choices: list(deck.Transitions...)},
+		{key: "build", name: "Build", help: "How the points of the lists come in when presenting: no (all at once), appear, fade or slide, one by one. Default: the deck's.",
+			choices: list(deck.Builds...)},
+		{key: "numbering", name: "Numbering", help: "show: a slide number; hide: no number, but counted; skip: not counted either. Default: the deck's.",
+			choices: list("show", "hide", "skip")},
+		{key: "header", name: "Header", help: "The text of the theme's header on this slide. Default: the deck's."},
+		{key: "footer", name: "Footer", help: "The text of the theme's footer on this slide. Default: the deck's."},
+		{key: "background", name: "Background", help: "A picture covering the slide, relative to the deck. Default: the deck's."},
+		{name: "Deck"},
+		{key: "deck.transition", name: "Transition", help: "How every slide comes in when presenting, unless the slide has its own. Default: the theme's.",
+			choices: list(deck.Transitions...)},
+		{key: "deck.build", name: "Build", help: "How the points of the lists come in on every slide, unless the slide has its own: no (all at once), appear, fade or slide, one by one.",
+			choices: list(deck.Builds...)},
+		{key: "deck.numbering", name: "Numbering", help: "Whether the slides have a number: show, or hide.",
+			choices: list("show", "hide")},
+		{key: "deck.header", name: "Header", help: "The text of the theme's header on every slide."},
+		{key: "deck.footer", name: "Footer", help: "The text of the theme's footer on every slide."},
+		{key: "deck.background", name: "Background", help: "A picture covering every slide, relative to the deck."},
+	}
+}
 
 type slideMode struct {
 	a  *App
 	on bool
 
-	drawer                *drawer
-	title, footer, notes  win.HWND
-	transition, numbering win.HWND
-	build, addCol, delCol win.HWND
-	parts                 []*richBox
-	shown                 int // the number of column boxes in use
-	lastFocus             win.HWND
-	notesLabel            win.RECT
+	drawer     *drawer
+	props      *propGrid
+	title      win.HWND
+	notes      win.HWND
+	parts      []*richBox
+	shown      int // the number of column boxes in use
+	lastFocus  win.HWND
+	notesLabel win.RECT
 
 	loaded  int    // the slide in the boxes, -1 for none
 	source  string // its text in the file, as loaded or written
 	sd      *deck.SlideDoc
+	meta    deck.SlideMeta // the meta fields as the grid has them
 	part    *doc.Part
 	filling bool // the boxes are being filled: their changes are not edits
 	writing bool // the slide is being written into the editor
@@ -91,6 +114,8 @@ type slideMode struct {
 func newSlideMode(a *App) *slideMode {
 	sm := &slideMode{a: a, loaded: -1}
 	sm.drawer = newDrawer(a.wnd, sm)
+	sm.props = newPropGrid(a.wnd, sm.slideProps())
+	sm.props.OnChange = sm.propChanged
 	return sm
 }
 
@@ -99,27 +124,10 @@ func newSlideMode(a *App) *slideMode {
 func (sm *slideMode) create() {
 	parent := sm.a.wnd.Hwnd()
 	sm.title = childWindow(parent, "EDIT", wsTabStop|esAutoHScroll, wsExEdge, idTitle)
-	sm.footer = childWindow(parent, "EDIT", wsTabStop|esAutoHScroll, wsExEdge, idFooter)
 	sm.notes = childWindow(parent, "EDIT", wsTabStop|wsVScroll|esMultiline|esAutoVScroll|esWantReturn, wsExEdge, idNotes)
-	sm.transition = childWindow(parent, "COMBOBOX", wsTabStop|wsVScroll|0x0003, 0, idTransition) // CBS_DROPDOWNLIST
-	sm.numbering = childWindow(parent, "COMBOBOX", wsTabStop|wsVScroll|0x0003, 0, idNumbering)
-	sm.build = childWindow(parent, "BUTTON", wsTabStop|0x0003, 0, idBuild) // BS_AUTOCHECKBOX
-	sm.addCol = childWindow(parent, "BUTTON", wsTabStop, 0, idAddCol)
-	sm.delCol = childWindow(parent, "BUTTON", wsTabStop, 0, idDelCol)
-	setWindowText(sm.build, "Lists build")
-	setWindowText(sm.addCol, "Add column")
-	setWindowText(sm.delCol, "Remove column")
-	for _, c := range transitionChoices {
-		sendMsg(sm.transition, cbAddString, 0, uintptr(unsafe.Pointer(utf16Ptr(c))))
-	}
-	for _, c := range numberingChoices {
-		sendMsg(sm.numbering, cbAddString, 0, uintptr(unsafe.Pointer(utf16Ptr(c))))
-	}
 	sendMsg(sm.title, emSetCueBnr, 1, uintptr(unsafe.Pointer(utf16Ptr("Title"))))
-	sendMsg(sm.footer, emSetCueBnr, 1, uintptr(unsafe.Pointer(utf16Ptr("Footer of this slide (the deck's when empty)"))))
-	for _, h := range []win.HWND{sm.footer, sm.notes, sm.transition, sm.numbering, sm.build, sm.addCol, sm.delCol} {
-		sendMsg(h, wmSetFont, uiFont(0, 0), 1)
-	}
+	sendMsg(sm.notes, emSetCueBnr, 1, uintptr(unsafe.Pointer(utf16Ptr("What to say with this slide"))))
+	sendMsg(sm.notes, wmSetFont, uiFont(0, 0), 1)
 	sendMsg(sm.title, wmSetFont, uiFont(40, 600), 1)
 	for i := range maxParts {
 		sm.parts = append(sm.parts, newRichBox(parent, idPart0+i))
@@ -137,19 +145,13 @@ func (sm *slideMode) events(on *ui.WindowEvents) {
 		sm.a.wnd.Hwnd().SetTimer(timerSlideEdit, 300)
 	}
 	on.WmCommand(idTitle, co.CMD(enChange), changed)
-	on.WmCommand(idFooter, co.CMD(enChange), changed)
 	on.WmCommand(idNotes, co.CMD(enChange), changed)
-	on.WmCommand(idTransition, co.CMD(cbnSelChange), changed)
-	on.WmCommand(idNumbering, co.CMD(cbnSelChange), changed)
-	on.WmCommand(idBuild, co.CMD(bnClicked), changed)
 	for i := range maxParts {
 		on.WmCommand(uint16(idPart0+i), co.CMD(enChange), changed)
 		on.WmCommand(uint16(idPart0+i), co.CMD(0x0100), func() { sm.lastFocus = sm.parts[i].hwnd }) // EN_SETFOCUS
 	}
 	on.WmCommand(idTitle, co.CMD(0x0100), func() { sm.lastFocus = sm.title })
 	on.WmCommand(idNotes, co.CMD(0x0100), func() { sm.lastFocus = sm.notes })
-	on.WmCommand(idAddCol, co.CMD(bnClicked), func() { sm.setColumns(sm.shown + 1) })
-	on.WmCommand(idDelCol, co.CMD(bnClicked), func() { sm.setColumns(sm.shown - 1) })
 	on.WmTimer(timerSlideEdit, func() { sm.commit() })
 }
 
@@ -185,11 +187,11 @@ func (sm *slideMode) setOn(on bool) {
 	sm.on = on
 	sm.loaded = -1
 	a.reparse()
-	a.pv.showNotes = a.cfg.Notes && !on
 	for _, h := range sm.controls() {
 		show(h, false)
 	}
 	show(sm.drawer.Hwnd(), on)
+	show(sm.props.Hwnd(), on)
 	show(a.ed.Hwnd(), !on)
 	if on {
 		sm.load(a.slide)
@@ -200,7 +202,7 @@ func (sm *slideMode) setOn(on bool) {
 }
 
 func (sm *slideMode) controls() []win.HWND {
-	out := []win.HWND{sm.title, sm.footer, sm.notes, sm.transition, sm.numbering, sm.build, sm.addCol, sm.delCol}
+	out := []win.HWND{sm.title, sm.notes}
 	for _, b := range sm.parts {
 		out = append(out, b.hwnd)
 	}
@@ -231,35 +233,23 @@ func (sm *slideMode) focusedBox() *richBox {
 	return nil
 }
 
-// layout places the drawer, the preview and the boxes in rc.
+// layout places the drawer, the preview, the boxes and the property grid
+// in rc.
 func (sm *slideMode) layout(rc win.RECT) {
 	flags := co.SWP_NOZORDER | co.SWP_NOACTIVATE
 	place := func(h win.HWND, x, y, w, hh int32) {
 		h.SetWindowPos(0, win.POINT{X: x, Y: y}, win.SIZE{Cx: max(0, w), Cy: max(0, hh)}, flags|co.SWP_SHOWWINDOW)
 	}
-	dw := px(200)
+	dw, gw := px(200), px(250)
 	place(sm.drawer.Hwnd(), rc.Left, rc.Top, dw, rc.Bottom-rc.Top)
-	m, rowH := px(8), px(26)
-	x0, w := rc.Left+dw+m, rc.Right-rc.Left-dw-2*m
+	place(sm.props.Hwnd(), rc.Right-gw, rc.Top, gw, rc.Bottom-rc.Top)
+	right := rc.Right - gw
+	m := px(8)
+	x0, w := rc.Left+dw+m, right-rc.Left-dw-2*m
 	h := rc.Bottom - rc.Top
-	pvH := max(px(120), h*38/100)
-	place(sm.a.pv.Hwnd(), rc.Left+dw, rc.Top, rc.Right-rc.Left-dw, pvH)
-	y := rc.Top + pvH + m/2
-	// The meta fields.
-	x := x0
-	for _, c := range []struct {
-		h win.HWND
-		w int32
-	}{{sm.transition, px(170)}, {sm.numbering, px(140)}, {sm.build, px(100)}, {sm.addCol, px(100)}, {sm.delCol, px(110)}} {
-		hh := rowH
-		if c.h == sm.transition || c.h == sm.numbering {
-			hh = px(220) // with the list
-		}
-		place(c.h, x, y, c.w, hh)
-		x += c.w + m
-	}
-	place(sm.footer, x, y, max(px(80), x0+w-x), rowH)
-	y += rowH + m
+	pvH := max(px(120), h*40/100)
+	place(sm.a.pv.Hwnd(), rc.Left+dw, rc.Top, right-rc.Left-dw, pvH)
+	y := rc.Top + pvH + m
 	titleH := px(34)
 	place(sm.title, x0, y, w, titleH)
 	y += titleH + m
@@ -278,12 +268,6 @@ func (sm *slideMode) layout(rc win.RECT) {
 	y += partsH + m + labelH
 	place(sm.notes, x0, y, w, notesH)
 	sm.notesLabel = win.RECT{Left: x0, Top: y - labelH, Right: x0 + w, Bottom: y}
-	enable(sm.delCol, sm.shown > 1)
-	enable(sm.addCol, sm.shown < maxParts)
-}
-
-func enable(h win.HWND, on bool) {
-	h.EnableWindow(on)
 }
 
 // paintLabels draws the labels of the boxes on the window's background.
@@ -339,16 +323,9 @@ func (sm *slideMode) load(i int) {
 	sm.loaded, sm.sd, sm.source, sm.dirty = i, docs.Slides[i], sm.slideText(i), false
 	sm.part = &doc.Part{Dir: a.dir()}
 	sd := sm.sd
+	sm.meta = sd.Meta
 	setWindowText(sm.title, sd.Title)
-	setWindowText(sm.footer, sd.Meta.Footer)
 	setWindowText(sm.notes, strings.ReplaceAll(sd.Meta.Notes, "\n", "\r\n"))
-	sendMsg(sm.transition, cbSetCurSel, uintptr(choice(transitionChoices, firstWord(sd.Meta.Transition))), 0)
-	sendMsg(sm.numbering, cbSetCurSel, uintptr(choice(numberingChoices, sd.Meta.Numbering)), 0)
-	check := uintptr(0)
-	if strings.EqualFold(sd.Meta.Build, "yes") || strings.EqualFold(sd.Meta.Build, "true") {
-		check = 1
-	}
-	sendMsg(sm.build, bmSetCheck, check, 0)
 	parts := sd.Parts
 	if len(parts) == 0 {
 		parts = []string{""}
@@ -360,6 +337,7 @@ func (sm *slideMode) load(i int) {
 		sm.parts[k].SetRTF(sm.part.RTF(p))
 	}
 	sm.shown = len(parts)
+	sm.showProps()
 	if sm.on {
 		a.layout()
 	}
@@ -372,17 +350,6 @@ func firstWord(s string) string {
 		return f[0]
 	}
 	return ""
-}
-
-// choice is the index of a value in a list of choices, 0 when it is not
-// there (the first choice is "the deck's").
-func choice(list []string, v string) int {
-	for i, c := range list[1:] {
-		if strings.EqualFold(c, v) {
-			return i + 1
-		}
-	}
-	return 0
 }
 
 // setColumns changes the number of column boxes. Removing one joins its
@@ -408,7 +375,73 @@ func (sm *slideMode) setColumns(n int) {
 	sm.a.layout()
 	sm.dirty = true
 	sm.commit()
-	sm.parts[n-1].hwnd.SetFocus()
+	sm.showProps()
+}
+
+// showProps fills the property grid with the slide, and the defaults
+// with what the deck and the theme make of the empty fields.
+func (sm *slideMode) showProps() {
+	m := sm.meta
+	values := map[string]string{
+		"layout": m.Layout, "columns": fmt.Sprint(max(1, sm.shown)), "transition": m.Transition,
+		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
+	}
+	defaults := map[string]string{"transition": "none", "build": "no", "numbering": "show",
+		"deck.transition": "the theme's", "deck.build": "no", "deck.numbering": "show"}
+	if d := sm.a.doc; d != nil {
+		for _, k := range []string{"transition", "build", "numbering", "header", "footer", "background"} {
+			v := d.Deck.Meta[k]
+			values["deck."+k] = v
+			if v != "" {
+				defaults[k] = v
+			}
+		}
+		if d.Deck.Meta["transition"] == "" {
+			defaults["transition"] = "the theme's"
+		}
+		if i := sm.loaded; i >= 0 && i < len(d.Deck.Slides) && d.Theme != nil {
+			defaults["layout"], _ = render.ChooseLayout(&deck.Deck{Meta: d.Deck.Meta, Slides: withoutLayout(d.Deck.Slides, i)}, d.Theme, i)
+		}
+	}
+	sm.props.SetValues(values, defaults)
+}
+
+// propChanged takes a change in the property grid.
+func (sm *slideMode) propChanged(key, value string) {
+	if k, ok := strings.CutPrefix(key, "deck."); ok {
+		sm.commit()
+		sm.a.setDeckMeta(k, value)
+		return
+	}
+	switch key {
+	case "columns":
+		var n int
+		fmt.Sscan(value, &n)
+		sm.setColumns(n)
+		return
+	case "layout":
+		// The layout menu's way, which also takes layout comments away.
+		sm.commit()
+		sm.a.setLayout(value)
+		sm.slideShown(sm.a.slide)
+		return
+	case "transition":
+		if firstWord(sm.meta.Transition) != value {
+			sm.meta.Transition = value // a duration it had stays when the name does
+		}
+	case "build":
+		sm.meta.Build = value
+	case "numbering":
+		sm.meta.Numbering = value
+	case "header":
+		sm.meta.Header = value
+	case "footer":
+		sm.meta.Footer = value
+	case "background":
+		sm.meta.Background = value
+	}
+	sm.dirty = true
+	sm.commit()
 }
 
 // read makes the slide from the boxes.
@@ -432,33 +465,15 @@ func (sm *slideMode) read() *deck.SlideDoc {
 		}
 		sd.Parts = append(sd.Parts, md)
 	}
-	sd.Meta.Footer = strings.TrimSpace(windowText(sm.footer))
-	sd.Meta.Notes = strings.TrimSpace(strings.ReplaceAll(windowText(sm.notes), "\r\n", "\n"))
-	if k := int(sendMsg(sm.transition, cbGetCurSel, 0, 0)); k > 0 && k < len(transitionChoices) {
-		if firstWord(old.Meta.Transition) != transitionChoices[k] {
-			sd.Meta.Transition = transitionChoices[k] // a duration it had stays when the name does
-		}
-	} else {
-		sd.Meta.Transition = ""
-	}
-	if k := int(sendMsg(sm.numbering, cbGetCurSel, 0, 0)); k > 0 && k < len(numberingChoices) {
-		sd.Meta.Numbering = numberingChoices[k]
-	} else {
-		sd.Meta.Numbering = ""
-	}
-	build := sendMsg(sm.build, bmGetCheck, 0, 0) == 1
-	wasBuild := strings.EqualFold(old.Meta.Build, "yes") || strings.EqualFold(old.Meta.Build, "true")
-	if !build && old.Meta.Build == "" && buildsLists(old.Parts) {
+	m := sm.meta
+	m.Layout = old.Meta.Layout
+	m.Notes = strings.TrimSpace(strings.ReplaceAll(windowText(sm.notes), "\r\n", "\n"))
+	if m.Build == "" && buildsLists(old.Parts) {
 		// Lists written with * built; the boxes write - bullets, so the
 		// slide builds instead.
-		build = true
+		m.Build = "yes"
 	}
-	switch {
-	case build && !wasBuild:
-		sd.Meta.Build = "yes"
-	case !build && wasBuild:
-		sd.Meta.Build = ""
-	}
+	sd.Meta = m
 	return sd
 }
 
@@ -511,7 +526,7 @@ func (sm *slideMode) commit() {
 	a.reparse()
 	sm.writing = false
 	a.goToSlide(i)
-	sm.sd, sm.source = sd, sm.slideText(i)
+	sm.sd, sm.source, sm.meta = sd, sm.slideText(i), sd.Meta
 	a.updateTitle()
 	invalidate(sm.drawer.Hwnd())
 }
@@ -572,7 +587,7 @@ func (sm *slideMode) edit(id uint16) bool {
 	focus, _, _ := procGetFocus.Call()
 	h := win.HWND(focus)
 	mine := false
-	for _, c := range []win.HWND{sm.title, sm.footer, sm.notes} {
+	for _, c := range []win.HWND{sm.title, sm.notes} {
 		mine = mine || h == c
 	}
 	for _, b := range sm.parts[:sm.shown] {
@@ -639,11 +654,42 @@ func newDrawer(parent ui.Parent, sm *slideMode) *drawer {
 		d.scrollBy(-int32(int16(m.WParam>>16)) * d.itemH() / 120)
 		return 0
 	})
+	on.WmRButtonDown(func(m ui.WmMouse) {
+		d.Hwnd().SetFocus()
+		if i := d.hit(m.Pos().Y); i >= 0 && i != sm.a.slide {
+			sm.goTo(i)
+		}
+	})
+	on.Wm(co.WM_CONTEXTMENU, func(m ui.Wm) uintptr {
+		pt := win.POINT{X: int32(int16(m.LParam)), Y: int32(int16(m.LParam >> 16))}
+		if pt.X == -1 && pt.Y == -1 { // from the keyboard: at the current slide
+			x, _, _ := d.geometry()
+			pt = win.POINT{X: x, Y: px(8) + int32(sm.a.slide)*d.itemH() - d.scroll + px(20)}
+			d.Hwnd().ClientToScreenPt(&pt)
+		}
+		d.menu(pt)
+		return 0
+	})
 	on.WmKeyDown(func(k ui.WmKey) {
+		ctrl := keyDown(co.VK_CONTROL)
 		switch k.VirtualKeyCode() {
-		case co.VK_UP, co.VK_PRIOR:
+		case co.VK_UP:
+			if ctrl {
+				sm.a.command(cmdMoveSlideUp)
+			} else {
+				sm.goTo(sm.a.slide - 1)
+			}
+		case co.VK_DOWN:
+			if ctrl {
+				sm.a.command(cmdMoveSlideDown)
+			} else {
+				sm.goTo(sm.a.slide + 1)
+			}
+		case co.VK_DELETE:
+			sm.a.command(cmdDeleteSlide)
+		case co.VK_PRIOR:
 			sm.goTo(sm.a.slide - 1)
-		case co.VK_DOWN, co.VK_NEXT:
+		case co.VK_NEXT:
 			sm.goTo(sm.a.slide + 1)
 		case co.VK_HOME:
 			sm.goTo(0)
@@ -658,6 +704,19 @@ func newDrawer(parent ui.Parent, sm *slideMode) *drawer {
 }
 
 func (d *drawer) Hwnd() win.HWND { return d.ctl.Hwnd() }
+
+// menu is the context menu of the drawer, on the current slide.
+func (d *drawer) menu(at win.POINT) {
+	a := d.sm.a
+	d.sm.commit()
+	a.reparse()
+	m, _ := win.CreatePopupMenu()
+	defer m.DestroyMenu() // destroys the submenu too
+	a.slideItems(m)
+	items(m, nil, a.layoutMenu(), "L&ayout", nil, cmdPresentHere, "&Present from this slide\tShift+F5")
+	a.choose(a.popup(m, at))
+	d.Hwnd().SetFocus()
+}
 
 // geometry: the left of the thumbnails, their size, and the height of an
 // item.

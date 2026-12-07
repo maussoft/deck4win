@@ -152,6 +152,12 @@ func (r *Renderer) Slide(d *deck.Deck, th *theme.Theme, i int, dir string) *Page
 		c.regionItems(reg, base, content)
 	}
 	c.page.Steps = c.step
+	if c.step > 0 {
+		c.page.Build = slide.Build
+		if c.page.Build == "" {
+			c.page.Build = "fade" // lists written with * or 1)
+		}
+	}
 	c.transition(slide, d.Meta, i)
 	return c.page
 }
