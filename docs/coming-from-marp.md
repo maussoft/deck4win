@@ -25,22 +25,23 @@ are published at [marpit.marp.app](https://marpit.marp.app/).
 | --- | --- | --- |
 | Slide break | any horizontal ruler: `---`, `***`, `___`, `- - -` [^md] | only a line of `---` |
 | `***` and `___` | slide breaks [^md] | [parts](decks.md#parts) of one slide, for columns |
-| Slides at headings | `headingDivider` directive [^dir] | no |
+| Slides at headings | `headingDivider` directive [^dir] | `split: 2` in the front matter |
 | Front matter | YAML, holds directives [^dir] | `key: value` pairs, values for the theme |
-| Directives | global and local, in front matter or comments, `_` for one slide [^dir] | `<!-- layout: name -->` only |
-| Presenter notes | HTML comments that are not directives [^usage] | HTML comments that are not the layout directive |
+| Directives | global and local, in front matter or comments, `_` for one slide [^dir] | a front matter per slide, with `layout`, `transition`, `build` and `notes` |
+| Presenter notes | HTML comments that are not directives [^usage] | the `notes` field of a slide; HTML comments too |
 | Header and footer | `header`, `footer` directives, with Markdown [^dir] | regions with templates, such as `content: "{footer}"` |
 | Page numbers | `paginate` directive, styled with `section::after` [^dir] [^theme] | a region with `content: "{page} / {pages}"` |
 | Per-slide look | `class`, `backgroundColor`, `color`, `style` ... [^dir] | a layout of the theme, named on the slide |
 | Picture size | `![w:200 h:100](x.png)` [^img] | decided by the layout |
-| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)` [^img] | `background` in a layout of the theme; or the `image` layouts |
+| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)` [^img] | the `image`, `image-left` and `image-right` layouts (also named `bg`, `bg-left`, `bg-right`), which cover their half edge to edge |
 | Picture filters | `![sepia blur:5px](x.png)` [^img] | no |
-| Lists appearing one by one | `*` bullets [^frag] | no; `*` is an ordinary bullet |
+| Lists appearing one by one | `*` bullets [^frag] | the same: `*` bullets and `1)` numbers build; or `build: yes` |
+| Transitions | `transition` directive, in Marp CLI | `transition: fade` in the front matter, a slide's or the deck's |
 | Theme | CSS with `/* @theme name */`, styles `section` [^theme] | a CSS dialect with regions and `@layout`, see [Themes](themes.md) |
 | Theme name | the `@theme` comment [^theme] | the file name |
 | Slide size | `width` and `height` of `section` [^theme] | `width` and `height` of `@slide` (or `section`) |
 | Importing themes | `@import 'base';` [^theme] | `@import "base";` |
-| Output | HTML and CSS, for an app to show [^usage] | the app, PDF and PNG |
+| Output | HTML and CSS, for an app to show [^usage] | the app, PDF, PNG and one HTML file |
 
 [^md]: [Marpit Markdown](https://github.com/marp-team/marpit/blob/9f2075143a56bba189730bf04b037450320941a0/docs/markdown.md), "How to write slides?"
 [^dir]: [Directives](https://github.com/marp-team/marpit/blob/9f2075143a56bba189730bf04b037450320941a0/docs/directives.md)
@@ -78,9 +79,15 @@ which can also be written in HTML comments. Global directives (`theme`,
 `backgroundSize`, `color`) apply to a slide and the slides after it, or, with
 a `_` in front of the name, to one slide.
 
-deck4win has one directive, `<!-- layout: name -->`, for one slide. The front
-matter holds values, not settings: `theme` picks the theme, and all other
-keys are text that the theme may show.
+deck4win has no directives. The front matter of the deck holds values:
+`theme` picks the theme, `transition` and `build` set the animations, and
+all other keys are text that the theme may show. Every slide can have a
+front matter of its own, right after its `---`, with `layout`,
+`transition`, `build` and `notes` (see [Slide meta](decks.md#slide-meta)).
+These apply to that slide only, like Marpit's `_` directives; in the
+document's front matter they are the default for every slide. Nothing
+carries over from one slide to the following ones, as Marpit's local
+directives do.
 
 **Moving a deck:**
 
@@ -88,16 +95,19 @@ keys are text that the theme may show.
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `theme: name`                            | `theme: name` in the front matter, with a deck4win theme of that name                               |
 | `paginate: true`                         | remove; the theme shows page numbers (the built-in themes do)                                      |
-| `_paginate: false` on the title slide    | remove; the theme's `title` layout leaves the number out (the built-in one does)                    |
-| `header: text`, `footer: text`           | keep `footer:` (or any key) in the front matter; the theme shows it with `content: "{footer}"`       |
-| `class: lead` on a slide                 | a layout: `<!-- layout: lead -->`, with `@layout lead` in the theme                                 |
+| `_paginate: false` / `skip` on a slide   | `numbering: hide` / `skip` in the slide's front matter; the `title` layout leaves the number out anyway |
+| `header: text`, `footer: text`           | `header:` and `footer:` in the front matter, and in a slide's to change them for that slide        |
+| `backgroundImage: url(x.jpg)`            | `background: x.jpg`, in the front matter or a slide's                                              |
+| `lang: nl`                               | `lang: nl` in the front matter                                                                      |
+| `class: lead` on a slide                 | `layout: lead` in the slide's front matter (the built-in themes have it)                            |
 | `backgroundColor`, `color`, `backgroundImage` | a layout with that `background` and `color` in the theme                                       |
 | `style: ...`                             | move the CSS into the theme                                                                         |
 | `headingDivider: 2`                      | `---` before every `##`                                                                             |
 
 Comments that held directives must go: in deck4win every comment that is
-not a layout directive is a speaker note, so `<!-- paginate: true -->` would
-show up in your notes.
+not a layout comment is a speaker note, so `<!-- paginate: true -->` would
+show up in your notes. `<!-- layout: name -->` still works, but `layout:`
+in the slide's front matter is the deck4win way.
 
 ## Speaker notes
 
@@ -105,8 +115,8 @@ Both treat HTML comments as presenter notes. In Marpit, comments that are
 parsed as directives are not notes
 ([Usage](https://github.com/marp-team/marpit/blob/9f2075143a56bba189730bf04b037450320941a0/docs/usage.md#presenter-notes),
 [Directives](https://github.com/marp-team/marpit/blob/9f2075143a56bba189730bf04b037450320941a0/docs/directives.md#html-comment)).
-In deck4win only the layout directive is not a note. Notes carry over as
-they are.
+In deck4win only a layout comment is not a note. Notes carry over as they
+are; the deck4win way is the `notes` field of a slide's front matter.
 
 ## Pictures
 
@@ -123,8 +133,8 @@ where a picture goes and how large it is:
 | --------------------------------------- | ------------------------------------------------------------------------------------ |
 | `![w:300](chart.png)`                   | `![Revenue chart](chart.png)`; the layout sizes it                                   |
 | `![bg](photo.jpg)` with a heading       | the picture alone on the slide gets the `image` layout: full slide, heading on a band |
-| `![bg right](photo.jpg)` with text      | text and a picture get the `image-right` layout                                      |
-| `![bg left](photo.jpg)` with text       | `<!-- layout: image-left -->`                                                        |
+| `![bg right](photo.jpg)` with text      | text and a picture get the `image-right` layout: the picture covers the right half   |
+| `![bg left](photo.jpg)` with text       | `layout: bg-left` (or `image-left`) in the slide's front matter                      |
 | `![bg](texture.png)` as decoration      | a `background: url(texture.png)` in the theme, on a layout                            |
 | `![sepia](photo.jpg)`                   | edit the picture                                                                     |
 
@@ -136,7 +146,9 @@ as its description.
 In Marpit, a bullet list written with `*` is a fragmented list, whose items
 appear one by one
 ([Fragmented list](https://github.com/marp-team/marpit/blob/9f2075143a56bba189730bf04b037450320941a0/docs/fragmented-list.md)).
-deck4win shows every slide whole: `*`, `-` and `+` are all ordinary bullets.
+deck4win does the same, and numbered lists written with `1)` build too, as
+in Marpit. `build: yes` in a slide's front matter makes all its lists build.
+The preview, the PDF and the PNGs show the slide whole.
 
 ## Themes
 

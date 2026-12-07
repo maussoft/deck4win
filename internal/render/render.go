@@ -42,6 +42,20 @@ func (r *Renderer) Prepare(th *theme.Theme) []string {
 	return warnings
 }
 
+// LayoutAliases are the names PowerPoint and Marpit give to layouts of
+// the built-in themes. A theme's own layout of such a name wins.
+var LayoutAliases = map[string]string{
+	"title-slide":       "title",
+	"title-and-content": "default",
+	"content":           "default",
+	"section-header":    "section",
+	"two-content":       "columns",
+	"three-content":     "columns-3",
+	"bg":                "image",
+	"bg-left":           "image-left",
+	"bg-right":          "image-right",
+}
+
 // ChooseLayout returns the layout of a slide: the one it names, or one
 // that fits its content:
 //
@@ -59,6 +73,9 @@ func ChooseLayout(d *deck.Deck, th *theme.Theme, i int) (string, string) {
 	if s.Layout != "" {
 		if th.Has(s.Layout) {
 			return s.Layout, ""
+		}
+		if a := LayoutAliases[s.Layout]; a != "" && th.Has(a) {
+			return a, ""
 		}
 		return "default", fmt.Sprintf("slide %d: the theme has no layout %q", i+1, s.Layout)
 	}
@@ -113,7 +130,7 @@ func ChooseLayout(d *deck.Deck, th *theme.Theme, i int) (string, string) {
 func (r *Renderer) Slide(d *deck.Deck, th *theme.Theme, i int, dir string) *Page {
 	name, warning := ChooseLayout(d, th, i)
 	L := th.Resolve(name)
-	c := &ctx{r: r, L: L, dir: dir, scale: 1, page: &Page{Layout: name}}
+	c := &ctx{r: r, L: L, dir: dir, deck: d, scale: 1, page: &Page{Layout: name, Step: map[Item]int{}}}
 	if warning != "" {
 		c.warn(warning)
 	}
@@ -128,12 +145,50 @@ func (r *Renderer) Slide(d *deck.Deck, th *theme.Theme, i int, dir string) *Page
 	base := c.inherit(rootStyle, L.Slide)
 
 	c.background(L.Slide, Box{0, 0, c.w, c.h}, 0)
+	c.slideBackground(slide)
 
 	content := c.split(slide, i, len(d.Slides), d.Meta)
 	for _, reg := range L.Regions {
 		c.regionItems(reg, base, content)
 	}
+	c.page.Steps = c.step
+	c.transition(slide, d.Meta, i)
 	return c.page
+}
+
+// transition sets how the slide comes in: the transition named on its
+// separator, else the one of the front matter, else the theme's
+// (transition: fade 0.5s, on @slide or a layout).
+func (c *ctx) transition(s *deck.Slide, meta map[string]string, i int) {
+	name, dur := "", 0.4
+	read := func(v, where string) {
+		for _, f := range strings.Fields(strings.ToLower(v)) {
+			switch {
+			case deck.IsTransition(f):
+				name = f
+			case strings.HasSuffix(f, "ms"):
+				if x, err := strconv.ParseFloat(strings.TrimSuffix(f, "ms"), 64); err == nil && x >= 0 {
+					dur = x / 1000
+				}
+			case strings.HasSuffix(f, "s"):
+				if x, err := strconv.ParseFloat(strings.TrimSuffix(f, "s"), 64); err == nil && x >= 0 {
+					dur = x
+				}
+			default:
+				c.warn(fmt.Sprintf("slide %d: %s: unknown transition %q", i+1, where, f))
+			}
+		}
+	}
+	read(c.value(c.L.Slide, "transition"), "theme")
+	read(meta["transition"], "front matter")
+	if s.Transition != "" {
+		name = ""
+		read(s.Transition, "slide meta")
+	}
+	if name == "none" {
+		name = ""
+	}
+	c.page.Transition, c.page.Duration = name, min(dur, 5)
 }
 
 // rootStyle is the style before the theme's.
@@ -150,6 +205,7 @@ type content struct {
 
 type ctx struct {
 	r         *Renderer
+	deck      *deck.Deck
 	L         *theme.Layout
 	dir       string
 	w, h, rem float64
@@ -157,6 +213,7 @@ type ctx struct {
 	region    string
 	imgRowH   float64
 	imgRows   int
+	step      int // the last build step handed out
 	page      *Page
 }
 
@@ -180,6 +237,48 @@ func (c *ctx) slideLength(prop string, def float64) float64 {
 
 var partContent = regexp.MustCompile(`^part\s*\(?\s*(\d+)\s*\)?$`)
 
+// numbers returns the number of slide i and the number of slides, for the
+// templates. A slide with numbering: hide has no number, one with skip is
+// not counted either.
+func (c *ctx) numbers(i int) (string, string) {
+	numbering := func(s *deck.Slide) string {
+		if v, ok := s.Meta["numbering"]; ok {
+			return strings.ToLower(strings.TrimSpace(v))
+		}
+		return strings.ToLower(strings.TrimSpace(c.deck.Meta["numbering"]))
+	}
+	n, total := 0, 0
+	for j, s := range c.deck.Slides {
+		if numbering(s) == "skip" {
+			continue
+		}
+		total++
+		if j <= i {
+			n++
+		}
+	}
+	switch numbering(c.deck.Slides[i]) {
+	case "hide", "skip", "no", "none", "false":
+		return "", ""
+	}
+	return strconv.Itoa(n), strconv.Itoa(total)
+}
+
+// slideBackground covers the slide with the picture of its background
+// field, or the document's.
+func (c *ctx) slideBackground(s *deck.Slide) {
+	src, ok := s.Meta["background"]
+	if !ok {
+		src = c.deck.Meta["background"]
+	}
+	if src = strings.TrimSpace(src); src == "" || strings.EqualFold(src, "none") {
+		return
+	}
+	if im := c.picture(src); im != nil {
+		c.page.Items = append(c.page.Items, place(im, Box{0, 0, c.w, c.h}, "cover", "center"))
+	}
+}
+
 // split divides a slide's content over what the regions of its layout
 // show.
 func (c *ctx) split(s *deck.Slide, index, count int, meta map[string]string) *content {
@@ -197,8 +296,12 @@ func (c *ctx) split(s *deck.Slide, index, count int, meta map[string]string) *co
 	for k, v := range meta {
 		out.vars[k] = v
 	}
-	out.vars["page"] = strconv.Itoa(index + 1)
-	out.vars["pages"] = strconv.Itoa(count)
+	// The slide's meta overrides the document's for this slide, such as
+	// its footer.
+	for k, v := range s.Meta {
+		out.vars[k] = v
+	}
+	out.vars["page"], out.vars["pages"] = c.numbers(index)
 	out.vars["layout"] = c.page.Layout
 
 	blocks := s.Blocks
@@ -304,8 +407,10 @@ func (c *ctx) regionItems(reg *theme.Region, base textStyle, ct *content) {
 	c.background(d, box, bx.radius)
 
 	fit := strings.ToLower(c.value(d, "fit")) != "none"
+	firstStep := c.step
 	lay := func(scale float64) flow {
 		c.scale = scale
+		c.step = firstStep
 		s := c.inherit(c.inherit(rootStyle, c.L.Slide), d) // absolute sizes follow the scale
 		c.imgRowH, c.imgRows = 0, 0
 		f := c.blocks(blocks, inner.W, s, 0)
@@ -313,6 +418,7 @@ func (c *ctx) regionItems(reg *theme.Region, base textStyle, ct *content) {
 			rest := inner.H - f.h
 			c.imgRowH = max(rest, inner.H*0.25) / float64(c.imgRows)
 			c.imgRows = 0
+			c.step = firstStep
 			f = c.blocks(blocks, inner.W, s, 0)
 		}
 		return f

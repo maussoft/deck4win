@@ -14,8 +14,8 @@ import (
 var md = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough,
 	extension.TaskList, extension.Linkify))
 
-// directive is <!-- layout: name -->, the only thing a slide may say about
-// its look.
+// directive is <!-- layout: name -->, kept for decks from Marpit; a slide
+// names its layout in its front matter (layout: name).
 var directive = regexp.MustCompile(`(?i)^<!--\s*layout\s*:\s*([A-Za-z0-9_-]+)\s*-->$`)
 
 // LayoutDirective returns the layout a line names when the line is a
@@ -28,16 +28,19 @@ func LayoutDirective(line string) (string, bool) {
 	return strings.ToLower(m[1]), true
 }
 
-func parseSlide(s *Slide, src string) {
+// parseSlide reads the Markdown of a slide; with build, all its lists
+// build.
+func parseSlide(s *Slide, src string, build bool) {
 	b := []byte(src)
 	root := md.Parser().Parse(text.NewReader(b))
-	r := &reader{src: b, slide: s}
+	r := &reader{src: b, slide: s, build: build}
 	s.Blocks = r.blocks(root)
 }
 
 type reader struct {
 	src   []byte
 	slide *Slide
+	build bool
 }
 
 func (r *reader) blocks(parent ast.Node) []Block {
@@ -69,7 +72,7 @@ func (r *reader) block(n ast.Node) []Block {
 	case *ast.CodeBlock:
 		return []Block{&Code{Text: r.lines(v)}}
 	case *ast.List:
-		l := &List{Ordered: v.IsOrdered(), Start: v.Start}
+		l := &List{Ordered: v.IsOrdered(), Start: v.Start, Build: r.build || v.Marker == '*' || v.Marker == ')'}
 		if l.Start == 0 && l.Ordered {
 			l.Start = 1
 		}

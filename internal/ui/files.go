@@ -158,6 +158,9 @@ func (a *App) newDocument() {
 
 // confirmSave asks to save changes; it returns false to cancel.
 func (a *App) confirmSave() bool {
+	if a.sm != nil {
+		a.sm.commit()
+	}
 	if a.ed == nil || !a.modified() {
 		return true
 	}
@@ -344,7 +347,7 @@ func (a *App) exportHTML() {
 	}
 	restore := waitCursor()
 	pages := a.r.Pages(a.doc)
-	data, err := html.Write(pages, a.doc.Deck.Meta["title"], a.doc.Deck.Meta["author"], kind == 0)
+	data, err := html.Write(pages, a.doc.Deck.Meta, kind == 0)
 	if err == nil {
 		err = writeFileAtomic(path, data)
 	}

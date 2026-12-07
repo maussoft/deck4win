@@ -8,6 +8,7 @@ package ui
 
 import (
 	"syscall"
+	"time"
 
 	"github.com/maussoft/deck4win/internal/render"
 	"github.com/rodrigocfd/windigo/co"
@@ -17,16 +18,22 @@ import (
 
 const (
 	timerCursor  = 2
+	timerAnim    = 3
 	presentBlack = 1
 	presentWhite = 2
 )
+
+// buildDuration is how long an item of a list that builds takes to fade in.
+const buildDuration = 0.25
 
 type presenter struct {
 	a       *App
 	wnd     *ui.Modal
 	pages   []*render.Page
 	index   int
-	cache   map[int]*dib
+	step    int // the build step of the slide
+	cache   map[[2]int]*dib
+	anim    *anim
 	screen  int // 0, presentBlack or presentWhite
 	typed   int // a slide number being typed
 	hidden  bool
@@ -84,7 +91,7 @@ func (a *App) present(index int) {
 	restore := waitCursor()
 	pages := a.r.Pages(a.doc)
 	restore()
-	p := &presenter{a: a, pages: pages, index: max(0, min(index, len(pages)-1)), cache: map[int]*dib{}}
+	p := &presenter{a: a, pages: pages, index: max(0, min(index, len(pages)-1)), cache: map[[2]int]*dib{}}
 	rc := a.presentRect()
 	p.wnd = ui.NewModal(a.wnd, ui.OptsModal().
 		ClassName("Deck4WinPresent").
@@ -121,16 +128,23 @@ func (p *presenter) events(rc win.RECT) {
 	on.WmEraseBkgnd(func(_ ui.WmEraseBkgnd) int { return 1 })
 	on.WmPaint(p.paint)
 	on.WmKeyDown(func(k ui.WmKey) { p.key(k.VirtualKeyCode()) })
-	on.WmLButtonDown(func(_ ui.WmMouse) { p.go_(p.index + 1) })
-	on.WmRButtonDown(func(_ ui.WmMouse) { p.go_(p.index - 1) })
+	on.WmLButtonDown(func(_ ui.WmMouse) { p.next() })
+	on.WmRButtonDown(func(_ ui.WmMouse) { p.prev() })
 	on.Wm(wmMouseWheel, func(m ui.Wm) uintptr {
 		if int16(m.WParam>>16) < 0 {
-			p.go_(p.index + 1)
+			p.next()
 		} else {
-			p.go_(p.index - 1)
+			p.prev()
 		}
 		return 0
 	})
+	on.WmTimer(timerAnim, func() {
+		if p.anim == nil || p.anim.progress() >= 1 {
+			p.stopAnim()
+		}
+		invalidate(p.wnd.Hwnd())
+	})
+	on.WmDestroy(func() { p.stopAnim() })
 	on.WmMouseMove(func(m ui.WmMouse) {
 		pos := m.Pos()
 		if pos == p.lastPos {
@@ -164,6 +178,32 @@ func (p *presenter) events(rc win.RECT) {
 
 func (p *presenter) close() { p.wnd.Hwnd().SendMessage(co.WM_CLOSE, 0, 0) }
 
+// next shows the next build step, or the next slide.
+func (p *presenter) next() {
+	if p.screen == 0 && p.step < p.pages[p.index].Steps {
+		p.stopAnim()
+		p.step++
+		p.startAnim("fade", buildDuration, false, p.index, p.step-1)
+		invalidate(p.wnd.Hwnd())
+		return
+	}
+	p.go_(p.index + 1)
+}
+
+// prev takes back a build step, or goes to the previous slide, with all
+// of it shown.
+func (p *presenter) prev() {
+	if p.screen == 0 && p.step > 0 {
+		p.stopAnim()
+		p.step--
+		invalidate(p.wnd.Hwnd())
+		return
+	}
+	if p.index > 0 {
+		p.show(p.index-1, p.pages[p.index-1].Steps, true)
+	}
+}
+
 func (p *presenter) key(vk co.VK) {
 	switch {
 	case vk >= '0' && vk <= '9':
@@ -185,18 +225,18 @@ func (p *presenter) key(vk co.VK) {
 		p.close()
 	case co.VK_RETURN:
 		if typed > 0 {
-			p.go_(typed - 1)
+			p.jump(typed - 1)
 		} else {
-			p.go_(p.index + 1)
+			p.next()
 		}
 	case co.VK_RIGHT, co.VK_DOWN, co.VK_SPACE, co.VK_NEXT, 'N':
-		p.go_(p.index + 1)
+		p.next()
 	case co.VK_LEFT, co.VK_UP, co.VK_BACK, co.VK_PRIOR, 'P':
-		p.go_(p.index - 1)
+		p.prev()
 	case co.VK_HOME:
-		p.go_(0)
+		p.jump(0)
 	case co.VK_END:
-		p.go_(len(p.pages) - 1)
+		p.jump(len(p.pages) - 1)
 	case 'B', co.VK_OEM_PERIOD:
 		p.toggle(presentBlack)
 	case 'W', co.VK_OEM_COMMA:
@@ -213,7 +253,8 @@ func (p *presenter) toggle(screen int) {
 	invalidate(p.wnd.Hwnd())
 }
 
-// go_ shows slide i; past the last slide the presentation ends.
+// go_ goes on to slide i, with its transition; past the last slide the
+// presentation ends.
 func (p *presenter) go_(i int) {
 	p.screen = 0
 	switch {
@@ -223,9 +264,69 @@ func (p *presenter) go_(i int) {
 	case i < 0:
 		i = 0
 	}
-	if i != p.index {
-		p.index = i
-		invalidate(p.wnd.Hwnd())
+	p.show(i, 0, false)
+}
+
+// jump goes to slide i without a transition.
+func (p *presenter) jump(i int) {
+	p.screen = 0
+	p.stopAnim()
+	i = max(0, min(i, len(p.pages)-1))
+	p.index, p.step = i, 0
+	invalidate(p.wnd.Hwnd())
+}
+
+// show goes to build step step of slide i. Going forward the new slide
+// comes in with its transition, going back the old one leaves with its
+// own, played in reverse.
+func (p *presenter) show(i, step int, back bool) {
+	p.screen = 0
+	if i == p.index && step == p.step {
+		return
+	}
+	p.stopAnim()
+	fromIndex, fromStep := p.index, p.step
+	p.index, p.step = i, step
+	if i != fromIndex {
+		pg := p.pages[i]
+		if back {
+			pg = p.pages[fromIndex]
+		}
+		p.startAnim(pg.Transition, pg.Duration, back, fromIndex, fromStep)
+	}
+	invalidate(p.wnd.Hwnd())
+}
+
+// anim is a transition being played, from one picture to the one shown.
+type anim struct {
+	kind  string
+	back  bool
+	from  *dib
+	fromI [2]int
+	start time.Time
+	dur   time.Duration
+}
+
+func (a *anim) progress() float64 {
+	if a.dur <= 0 {
+		return 1
+	}
+	t := min(1, float64(time.Since(a.start))/float64(a.dur))
+	return t * t * (3 - 2*t) // ease in and out
+}
+
+func (p *presenter) startAnim(kind string, seconds float64, back bool, fromIndex, fromStep int) {
+	if kind == "" || kind == "none" || seconds <= 0 {
+		return
+	}
+	p.anim = &anim{kind: kind, back: back, fromI: [2]int{fromIndex, fromStep}, start: time.Now(), dur: time.Duration(seconds * float64(time.Second))}
+	p.wnd.Hwnd().SetTimer(timerAnim, 10)
+}
+
+func (p *presenter) stopAnim() {
+	if p.anim != nil {
+		p.anim = nil
+		p.wnd.Hwnd().KillTimer(timerAnim)
 	}
 }
 
@@ -236,12 +337,14 @@ func (p *presenter) slideRect(rc win.RECT, pg *render.Page) win.RECT {
 	return win.RECT{Left: x, Top: y, Right: x + w, Bottom: y + h}
 }
 
-func (p *presenter) bitmap(i int, w, h int) *dib {
-	if d := p.cache[i]; d != nil && d.w == w && d.h == h {
+// bitmap is slide i at build step step, drawn at w by h pixels.
+func (p *presenter) bitmap(i, step int, w, h int) *dib {
+	key := [2]int{i, step}
+	if d := p.cache[key]; d != nil && d.w == w && d.h == h {
 		return d
 	}
-	d := renderDIB(p.pages[i], w, h)
-	p.cache[i] = d
+	d := renderDIB(p.pages[i].At(step), w, h)
+	p.cache[key] = d
 	return d
 }
 
@@ -277,11 +380,50 @@ func (p *presenter) paint() {
 		}
 	}
 	w, hh := int(sr.Right-sr.Left), int(sr.Bottom-sr.Top)
-	p.bitmap(p.index, w, hh).blit(hdc, sr.Left, sr.Top)
-	// Get the next slide ready while the speaker talks.
-	if next := p.index + 1; next < len(p.pages) {
-		if p.cache[next] == nil {
-			defer p.bitmap(next, w, hh)
+	to := p.bitmap(p.index, p.step, w, hh)
+	if a := p.anim; a != nil {
+		from := p.bitmap(a.fromI[0], a.fromI[1], w, hh)
+		buf := newBuffer(hdc, int32(w), int32(hh))
+		drawTransition(buf.hdc, a, from, to, a.progress())
+		buf.blit(hdc, sr.Left, sr.Top)
+		return
+	}
+	to.blit(hdc, sr.Left, sr.Top)
+	// Get what comes next ready while the speaker talks.
+	next := [2]int{p.index, p.step + 1}
+	if p.step >= p.pages[p.index].Steps {
+		next = [2]int{p.index + 1, 0}
+	}
+	if next[0] < len(p.pages) && p.cache[next] == nil {
+		defer p.bitmap(next[0], next[1], w, hh)
+	}
+}
+
+// drawTransition draws a frame of a transition, at t from 0 to 1, in a
+// device context the size of the pictures. Played back, the old picture
+// leaves the way it would have come in.
+func drawTransition(hdc uintptr, a *anim, from, to *dib, t float64) {
+	w, h := int32(to.w), int32(to.h)
+	if a.back {
+		from, to, t = to, from, 1-t
+	}
+	switch a.kind {
+	case "push":
+		dx := int32(float64(w) * t)
+		from.blit(hdc, -dx, 0)
+		to.blit(hdc, w-dx, 0)
+	case "wipe":
+		from.blit(hdc, 0, 0)
+		if cut := int32(float64(w) * t); cut > 0 {
+			to.blitPart(hdc, 0, 0, cut, h)
 		}
+	case "zoom":
+		from.blit(hdc, 0, 0)
+		s := 0.8 + 0.2*t
+		zw, zh := int32(float64(w)*s), int32(float64(h)*s)
+		to.alphaBlit(hdc, (w-zw)/2, (h-zh)/2, zw, zh, t)
+	default: // fade
+		from.blit(hdc, 0, 0)
+		to.alphaBlit(hdc, 0, 0, w, h, t)
 	}
 }

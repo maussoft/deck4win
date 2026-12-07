@@ -1,7 +1,11 @@
 html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
 .defs { position: absolute; width: 0; height: 0; }
 .slide { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
-.slide.on { display: block; }
+.slide.on { display: block; z-index: 1; }
+.slide.out { display: block; z-index: 0; }
+/* Items of lists that build, before their step. */
+.slide [data-step] { transition: opacity .25s; }
+.slide [data-step].hide { opacity: 0; }
 .sel { fill: transparent; font-family: sans-serif; white-space: pre; }
 .sel::selection { fill: transparent; background: rgba(0, 120, 215, .35); }
 .link { fill: transparent; cursor: pointer; }
@@ -30,10 +34,13 @@ body.speaker #end { top: 92px; width: calc(38% - 16px); height: calc(38vh - 40px
 body.speaker.last #end { display: flex; }
 body.speaker #notes { display: block; position: fixed; left: 62%; right: 16px; top: calc(38vh + 68px); bottom: 16px;
   overflow: auto; white-space: pre-wrap; font-size: 24px; line-height: 1.4; color: #eee; }
+/* The speaker sees what is still to come, faintly. */
+body.speaker .slide [data-step].hide { opacity: .25; }
 body.speaker #notes:empty::before { content: "No notes for this slide."; color: #777; font-style: italic; }
 
 @media print {
   html, body { height: auto; overflow: visible; background: none; }
   .slide, body.speaker .slide.on, body.speaker .slide.next { position: static; display: block; width: 100%; height: auto; break-after: page; }
   #counter, #cover, #bar, #nextlabel, #end, #notes { display: none !important; }
+  .slide [data-step].hide { opacity: 1; }
 }

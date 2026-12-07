@@ -217,6 +217,11 @@ func (c *ctx) list(l *deck.List, width float64, base textStyle, level int) laid 
 	out := laid{flow: flow{first: -1}, mt: bx.marginTop, mb: bx.marginBottom}
 	y, prevMB := 0.0, 0.0
 	for k, item := range l.Items {
+		step := 0
+		if l.Build {
+			c.step++
+			step = c.step
+		}
 		ld := c.L.Element(c.region, "li")
 		lst := c.inherit(st, ld)
 		lbx := c.box(ld, lst.size, width)
@@ -265,6 +270,14 @@ func (c *ctx) list(l *deck.List, width float64, base textStyle, level int) laid 
 			}
 			translate(mitems, indent-mw-0.4*lst.size, base-mfirst)
 			items = append(mitems, items...)
+		}
+		if step > 0 {
+			// Items of nested lists that build keep their later steps.
+			for _, it := range items {
+				if c.page.Step[it] == 0 {
+					c.page.Step[it] = step
+				}
+			}
 		}
 		h := content.h
 		if content.first < 0 {

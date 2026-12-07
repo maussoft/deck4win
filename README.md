@@ -42,13 +42,14 @@ theme: default
 Where we are and where we go
 
 ---
+transition: fade
+notes: Mention the team that did the installer.
+---
 
 ## What went well
 
-- Shipped the new installer
-- Support tickets down by a third
-
-<!-- Mention the team that did the installer. -->
+* Shipped the new installer
+* Support tickets down by a third
 
 ---
 
@@ -67,22 +68,28 @@ The new one takes two.
 ![A landscape](landscape.jpg)
 ```
 
-- The front matter between the first two `---` lines is optional. `title`,
-  `author`, `date`, `footer` and `theme` are the usual keys; any other key can
-  be used by a theme (see templates below).
+- The front matter between the first two `---` lines is the document meta,
+  and optional. `title`, `author`, `date`, `footer`, `theme` and `transition`
+  are the usual keys; any other key can be used by a theme (see templates
+  below).
 - A line with only `---` starts a new slide (not inside a code block).
+- A slide can start with a front matter of its own, the slide meta, ended by
+  another `---`: `layout` picks a layout of the theme, `transition` how the
+  slide comes in (`fade`, `push`, `wipe`, `zoom`), `build: yes` makes its
+  lists appear item by item, and `notes` holds the speaker notes (`notes: |`
+  for several lines). The layout is the only thing a deck can say about the
+  look: it names a layout, it does not describe one.
 - `***` or `___` divides a slide into parts, for columns.
-- `<!-- layout: name -->` picks a layout of the theme for one slide. It is the
-  only thing a deck can say about the look, and it names a layout, it does not
-  describe one.
-- Any other HTML comment is a speaker note. Other HTML is ignored.
+- Lists written with `*` bullets (or `1)` numbers) build, as in Marpit.
+- HTML comments are speaker notes too, and `<!-- layout: name -->` works, for
+  decks from Marpit. Other HTML is ignored.
 - Headings, paragraphs, lists (also numbered and task lists), quotes, code,
   tables, links, bold, italic, strikethrough and pictures (PNG, JPEG, GIF, SVG)
   are supported. Picture paths are relative to the deck.
 
 ### The layout of a slide
 
-Without a `layout` comment the layout follows from the content, in this order:
+Without a `layout` field the layout follows from the content, in this order:
 
 | Layout        | Chosen when                                        |
 | ------------- | -------------------------------------------------- |
@@ -95,9 +102,33 @@ Without a `layout` comment the layout follows from the content, in this order:
 | `quote`       | only a quote (and a heading)                       |
 | `default`     | anything else                                      |
 
+The built-in themes also have the other default layouts of PowerPoint
+(`comparison`, `title-only`, `blank`, `content-with-caption`,
+`picture-with-caption`) and Marpit's `lead`, and accept the PowerPoint and
+Marpit names (`two-content`, `section-header`, `bg-right`, ...); see
+[Writing decks](docs/decks.md#the-layouts-of-the-built-in-themes). Pictures in
+the image layouts cover their region edge to edge, like Marpit's background
+pictures.
+
 A theme that lacks a layout falls back to `default`. The Layout button in the
 toolbar shows the layout of the current slide and can pick another one; it
-writes or removes the `layout` comment for you.
+writes or removes the `layout` field for you.
+
+## The slide editor
+
+View, Slide editor (Ctrl+Shift+E, or the Slides button) edits the deck a
+slide at a time, in the way of PowerPoint, without the Markdown. A drawer on
+the left shows all slides small; click one to edit it. The slide is shown
+large, and below it every part has a box of its own: the title, a rich
+text box for each column (with bold, italic, strikethrough, code,
+headings, bullets and numbering from the toolbar), and a plain text box for
+the speaker notes. Above them are the slide's transition, numbering,
+whether its lists build, its footer, and buttons to add or remove a column.
+
+The deck stays Markdown: every change is written into the file as the
+slide's meta and content, so the other mode, saving and exporting see it
+at once. Lists written with `*` show as ordinary bullets in the boxes:
+the slide gets "Lists build" instead, so it still builds.
 
 ## Themes
 

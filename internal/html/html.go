@@ -34,8 +34,10 @@ import (
 )
 
 // Write makes the HTML file of pages, with the speaker notes for the
-// speaker view when notes is true.
-func Write(pages []*render.Page, title, author string, notes bool) ([]byte, error) {
+// speaker view when notes is true. meta is the document meta of the deck:
+// its title, author and lang go into the file.
+func Write(pages []*render.Page, meta map[string]string, notes bool) ([]byte, error) {
+	title, author, lang := meta["title"], meta["author"], meta["lang"]
 	if len(pages) == 0 {
 		return nil, fmt.Errorf("no slides")
 	}
@@ -49,7 +51,13 @@ func Write(pages []*render.Page, title, author string, notes bool) ([]byte, erro
 	}
 
 	var b bytes.Buffer
-	b.WriteString("<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n")
+	b.WriteString("<!DOCTYPE html>\n")
+	if lang != "" {
+		fmt.Fprintf(&b, "<html lang=\"%s\">\n", html.EscapeString(lang))
+	} else {
+		b.WriteString("<html>\n")
+	}
+	b.WriteString("<head>\n<meta charset=\"utf-8\">\n")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	b.WriteString("<meta name=\"generator\" content=\"deck4win\">\n")
 	if author != "" {
@@ -94,10 +102,26 @@ type writer struct {
 }
 
 func (w *writer) page(b *bytes.Buffer, i int, p *render.Page) {
-	fmt.Fprintf(b, "<svg class=\"slide\" id=\"slide-%d\" viewBox=\"0 0 %s %s\" xmlns=\"http://www.w3.org/2000/svg\">\n", i+1, num(p.W), num(p.H))
+	fmt.Fprintf(b, "<svg class=\"slide\" id=\"slide-%d\" viewBox=\"0 0 %s %s\" xmlns=\"http://www.w3.org/2000/svg\"", i+1, num(p.W), num(p.H))
+	if p.Transition != "" {
+		fmt.Fprintf(b, " data-transition=\"%s\" data-duration=\"%s\"", html.EscapeString(p.Transition), num(p.Duration))
+	}
+	if p.Steps > 0 {
+		fmt.Fprintf(b, " data-steps=\"%d\"", p.Steps)
+	}
+	b.WriteString(">\n")
 	fmt.Fprintf(b, "<rect width=\"%s\" height=\"%s\" fill=\"#fff\"/>\n", num(p.W), num(p.H))
 	var text bytes.Buffer // the selectable copy, on top of everything
 	for _, it := range p.Items {
+		// An item of a list that builds is in a group of its step, in the
+		// drawing and in the selectable copy.
+		step := p.Step[it]
+		mark, tmark := b.Len(), text.Len()
+		open := fmt.Sprintf("<g data-step=\"%d\">", step)
+		if step > 0 {
+			b.WriteString(open)
+			text.WriteString(open)
+		}
 		switch v := it.(type) {
 		case *render.Rect:
 			w.rect(b, v)
@@ -106,15 +130,28 @@ func (w *writer) page(b *bytes.Buffer, i int, p *render.Page) {
 		case *render.Picture:
 			w.picture(b, v)
 		case *render.Link:
-			if strings.HasPrefix(v.URL, "#") {
-				continue
+			if !strings.HasPrefix(v.URL, "#") {
+				fmt.Fprintf(b, "<a href=\"%s\" target=\"_blank\" rel=\"noopener\"><rect class=\"link\" x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\"/></a>\n",
+					html.EscapeString(v.URL), num(v.X), num(v.Y), num(v.W), num(v.H))
 			}
-			fmt.Fprintf(b, "<a href=\"%s\" target=\"_blank\" rel=\"noopener\"><rect class=\"link\" x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\"/></a>\n",
-				html.EscapeString(v.URL), num(v.X), num(v.Y), num(v.W), num(v.H))
+		}
+		if step > 0 {
+			closeGroup(b, mark, len(open))
+			closeGroup(&text, tmark, len(open))
 		}
 	}
 	b.Write(text.Bytes())
 	b.WriteString("</svg>\n")
+}
+
+// closeGroup ends a step group that was opened at mark, or takes it out
+// again when nothing was written in it.
+func closeGroup(b *bytes.Buffer, mark, open int) {
+	if b.Len() == mark+open {
+		b.Truncate(mark)
+		return
+	}
+	b.WriteString("</g>\n")
 }
 
 func (w *writer) rect(b *bytes.Buffer, r *render.Rect) {

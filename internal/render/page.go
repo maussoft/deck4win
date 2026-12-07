@@ -18,6 +18,31 @@ type Page struct {
 	Layout   string
 	Notes    []string
 	Warnings []string
+	// Transition is how the slide comes in when presenting: "" (or none),
+	// fade, push, wipe or zoom, taking Duration seconds.
+	Transition string
+	Duration   float64
+	// Steps is the number of build steps: the items of lists that build
+	// appear one by one. Step holds the step an item appears at; items
+	// that are not in it are there from the start.
+	Steps int
+	Step  map[Item]int
+}
+
+// At returns the page as it is shown at a build step: 0 before the first
+// item has appeared, Steps with everything.
+func (p *Page) At(step int) *Page {
+	if step >= p.Steps || len(p.Step) == 0 {
+		return p
+	}
+	c := *p
+	c.Items = nil
+	for _, it := range p.Items {
+		if p.Step[it] <= step {
+			c.Items = append(c.Items, it)
+		}
+	}
+	return &c
 }
 
 // Item is one of the types below.

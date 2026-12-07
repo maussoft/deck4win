@@ -61,6 +61,37 @@ func (d *dib) blit(hdc uintptr, x, y int32) {
 		uintptr(unsafe.Pointer(&d.pix[0])), uintptr(unsafe.Pointer(&bih)), 0, srcCopy)
 }
 
+// blitPart draws the left w by h pixels of a DIB at x, y.
+func (d *dib) blitPart(hdc uintptr, x, y, w, h int32) {
+	if d == nil || d.w == 0 || d.h == 0 {
+		return
+	}
+	bih := bitmapInfoHeader{width: int32(d.w), height: -int32(d.h), planes: 1, bitCount: 32}
+	bih.size = uint32(unsafe.Sizeof(bih))
+	procStretchDIBits.Call(hdc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0, 0, uintptr(w), uintptr(h),
+		uintptr(unsafe.Pointer(&d.pix[0])), uintptr(unsafe.Pointer(&bih)), 0, srcCopy)
+}
+
+// alphaBlit draws a DIB stretched to w by h at x, y, with an opacity from
+// 0 to 1.
+func (d *dib) alphaBlit(hdc uintptr, x, y, w, h int32, opacity float64) {
+	if d == nil || d.w == 0 || d.h == 0 {
+		return
+	}
+	bmp, pix := newDIB(d.w, d.h)
+	if bmp == 0 {
+		return
+	}
+	defer procDeleteObject.Call(bmp)
+	copy(pix, d.pix)
+	mem, _, _ := procCreateCompatibleDC.Call(hdc)
+	old, _, _ := procSelectObject.Call(mem, bmp)
+	alpha := uintptr(max(0, min(255, int(opacity*255+0.5))))
+	procGdiAlphaBlend.Call(hdc, uintptr(x), uintptr(y), uintptr(w), uintptr(h), mem, 0, 0, uintptr(d.w), uintptr(d.h), alpha<<16)
+	procSelectObject.Call(mem, old)
+	procDeleteDC.Call(mem)
+}
+
 // renderDIB draws a page at w by h pixels.
 func renderDIB(p *render.Page, w, h int) *dib {
 	if p == nil || w <= 0 || h <= 0 {

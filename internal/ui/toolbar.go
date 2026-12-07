@@ -107,6 +107,12 @@ func (tb *Toolbar) build() {
 			small(cmdNewSlide, "add", "New slide (Ctrl+Enter)"),
 			small(cmdPrevSlide, "chevron_left", "Previous slide (Ctrl+PgUp)"), small(cmdNextSlide, "chevron_right", "Next slide (Ctrl+PgDn)"), sep(),
 			themeBtn, layoutBtn, sep(),
+			smallText(cmdSlideMode, "panel_left", "Slides", "Edit a slide at a time, in boxes, instead of as Markdown (Ctrl+Shift+E)"),
+			small(cmdBold, "text_bold", "Bold"), small(cmdItalic, "text_italic", "Italic"),
+			small(cmdStrike, "text_strikethrough", "Strikethrough"), small(cmdCode, "code", "Code"),
+			small(cmdHeading, "text_header_1", "Heading"), small(cmdBullets, "text_bullet_list_ltr", "Bullets"),
+			small(cmdNumbers, "text_number_list_ltr", "Numbering"), small(cmdOutdent, "text_indent_decrease", "Decrease indent"),
+			small(cmdIndent, "text_indent_increase", "Increase indent"), sep(),
 			smallText(cmdPresent, "play", "Present", "Present from the first slide (F5), Shift+F5 from this slide"),
 		},
 	}

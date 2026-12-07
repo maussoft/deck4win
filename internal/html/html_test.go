@@ -18,7 +18,7 @@ func TestDemo(t *testing.T) {
 	r := render.New()
 	doc := r.Open(string(src), "../../examples")
 	pages := r.Pages(doc)
-	data, err := Write(pages, "A <deck>", "", true)
+	data, err := Write(pages, map[string]string{"title": "A <deck>", "lang": "nl"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,14 +50,14 @@ func TestDemo(t *testing.T) {
 	if err := json.Unmarshal([]byte(m[1]), &notes); err != nil || len(notes) != len(pages) {
 		t.Fatalf("notes %q: %v", m[1], err)
 	}
-	if !strings.Contains(notes[1], "speaker note") {
+	if !strings.Contains(notes[1], "front matter") {
 		t.Errorf("slide 2 notes: %q", notes[1])
 	}
 }
 
 func TestNotesCannotEndTheScript(t *testing.T) {
 	p := &render.Page{W: 100, H: 100, Notes: []string{"</script><b>x</b>"}}
-	data, err := Write([]*render.Page{p}, "", "", true)
+	data, err := Write([]*render.Page{p}, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,11 +68,26 @@ func TestNotesCannotEndTheScript(t *testing.T) {
 
 func TestWithoutNotes(t *testing.T) {
 	p := &render.Page{W: 100, H: 100, Notes: []string{"a secret"}}
-	data, err := Write([]*render.Page{p}, "", "", false)
+	data, err := Write([]*render.Page{p}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(data), "secret") {
 		t.Error("the notes are in the file")
+	}
+}
+
+func TestSteps(t *testing.T) {
+	r := render.New()
+	doc := r.Open("# T\n\n---\ntransition: wipe\n---\n\n## S\n\n* a\n* b\n", "")
+	data, err := Write(r.Pages(doc), nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(data)
+	for _, want := range []string{`data-transition="wipe"`, `data-steps="2"`, `<g data-step="1">`, `<g data-step="2">`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %s", want)
+		}
 	}
 }

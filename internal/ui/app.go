@@ -73,6 +73,16 @@ const (
 	cmdWordWrap
 	cmdZoomIn
 	cmdZoomOut
+	cmdSlideMode
+	cmdBold
+	cmdItalic
+	cmdStrike
+	cmdCode
+	cmdHeading
+	cmdBullets
+	cmdNumbers
+	cmdIndent
+	cmdOutdent
 	cmdHelp
 	cmdUpdate
 	cmdAbout
@@ -99,6 +109,7 @@ type App struct {
 	tb      *Toolbar
 	ed      *Editor
 	pv      *Preview
+	sm      *slideMode
 	sb      *StatusBar
 	cfg     *config.Settings
 	cfgDir  string
@@ -144,6 +155,7 @@ func Run(version string, opts Options) int {
 		Style(co.WS_OVERLAPPEDWINDOW | co.WS_CLIPCHILDREN))
 	a.tb = newToolbar(a.wnd)
 	a.pv = newPreview(a.wnd)
+	a.sm = newSlideMode(a)
 	a.sb = newStatusBar(a.wnd)
 	a.events(opts)
 	return a.wnd.RunAsMain()
@@ -170,6 +182,7 @@ func accelerators() win.HACCEL {
 		win.ACCEL{FVirt: ctrl, Key: co.VK_PRIOR, Cmd: cmdPrevSlide},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_NEXT, Cmd: cmdNextSlide},
 		win.ACCEL{FVirt: ctrl, Key: key('R'), Cmd: cmdReload},
+		win.ACCEL{FVirt: ctrlShift, Key: key('E'), Cmd: cmdSlideMode},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F5, Cmd: cmdPresent},
 		win.ACCEL{FVirt: shift, Key: co.VK_F5, Cmd: cmdPresentHere},
 		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_PLUS, Cmd: cmdZoomIn},
@@ -193,6 +206,7 @@ func (a *App) events(opts Options) {
 	on.WmCreate(func(_ ui.WmCreate) int {
 		a.ed = newEditor(a.wnd.Hwnd())
 		a.subclassEditor()
+		a.sm.create()
 		a.restoreWindow()
 		procDragAcceptFiles.Call(uintptr(a.wnd.Hwnd()), 1)
 		a.pv.showNotes = a.cfg.Notes
@@ -215,6 +229,10 @@ func (a *App) events(opts Options) {
 	on.Wm(wmStart, func(_ ui.Wm) uintptr {
 		a.ed.Hwnd().SetFocus()
 		a.start(opts)
+		if a.cfg.SlideMode {
+			a.sm.setOn(true)
+		}
+		a.updateModeButtons()
 		return 0
 	})
 	on.WmSize(func(p ui.WmSize) {
@@ -226,11 +244,12 @@ func (a *App) events(opts Options) {
 		// Only the splitter is not covered by the children.
 		rc, _ := a.wnd.Hwnd().GetClientRect()
 		fillRect(uintptr(p.Hdc()), &rc, colors.bar)
+		a.sm.paintLabels(uintptr(p.Hdc()))
 		return 1
 	})
 	on.WmSetFocus(func(_ ui.WmSetFocus) {
 		if a.ed != nil {
-			a.ed.Hwnd().SetFocus()
+			a.sm.focus()
 		}
 	})
 	on.WmActivate(func(p ui.WmActivate) {
@@ -244,6 +263,7 @@ func (a *App) events(opts Options) {
 		}
 	})
 	on.WmClose(func() {
+		a.sm.commit()
 		if !a.confirmSave() {
 			return
 		}
@@ -333,6 +353,7 @@ func (a *App) events(opts Options) {
 			procReleaseCapture.Call()
 		}
 	})
+	a.sm.events(on)
 	on.Wm(findMsg(), func(p ui.Wm) uintptr {
 		a.findMessage(p.LParam)
 		return 0
@@ -355,6 +376,19 @@ func (a *App) command(id uint16) {
 	case id >= cmdMenu0 && id <= cmdMenu5:
 		a.tb.ShowMenu(int(id - cmdMenu0))
 		return
+	}
+	if a.sm.on {
+		switch {
+		case id >= cmdBold && id <= cmdOutdent:
+			a.sm.format(id)
+			return
+		case id >= cmdUndo && id <= cmdSelectAll:
+			if a.sm.edit(id) {
+				return
+			}
+		}
+		// Everything else sees the deck with the slide in the boxes.
+		a.sm.commit()
 	}
 	switch id {
 	case cmdNew:
@@ -438,6 +472,11 @@ func (a *App) command(id uint16) {
 	case cmdWordWrap:
 		a.cfg.WordWrap = !a.cfg.WordWrap
 		a.ed.SetWrap(a.cfg.WordWrap)
+	case cmdSlideMode:
+		a.cfg.SlideMode = !a.sm.on
+		a.sm.setOn(a.cfg.SlideMode)
+		a.updateModeButtons()
+		return
 	case cmdZoomIn:
 		a.zoom(1)
 	case cmdZoomOut:
@@ -450,9 +489,22 @@ func (a *App) command(id uint16) {
 		showAbout(a)
 	}
 	if id != cmdExit && a.ed != nil && a.wnd.Hwnd().IsWindow() && !a.presenting {
-		if focus, _, _ := procGetFocus.Call(); focus == 0 || win.HWND(focus) == a.tb.Hwnd() || win.HWND(focus) == a.pv.Hwnd() {
-			a.ed.Hwnd().SetFocus()
+		if a.sm.on {
+			// A layout, an undo or a theme may have changed the slide.
+			a.sm.slideShown(a.slide)
 		}
+		if focus, _, _ := procGetFocus.Call(); focus == 0 || win.HWND(focus) == a.tb.Hwnd() || win.HWND(focus) == a.pv.Hwnd() || win.HWND(focus) == a.ed.Hwnd() && a.sm.on {
+			a.sm.focus()
+		}
+	}
+}
+
+// updateModeButtons shows which mode is on in the toolbar: the formatting
+// buttons only work in the slide editor.
+func (a *App) updateModeButtons() {
+	a.tb.SetChecked(cmdSlideMode, a.sm.on)
+	for id := cmdBold; id <= cmdOutdent; id++ {
+		a.tb.SetEnabled(id, a.sm.on)
 	}
 }
 
@@ -506,6 +558,7 @@ func (a *App) showSlide() {
 	page := a.r.Slide(a.doc.Deck, a.doc.Theme, a.slide, a.doc.Dir)
 	a.pv.SetPage(page)
 	a.updateStatus(page)
+	a.sm.slideShown(a.slide)
 }
 
 func (a *App) updateStatus(page *render.Page) {
@@ -631,8 +684,8 @@ func (a *App) setTheme(name string) {
 	a.reparse()
 }
 
-// setLayout names a layout for the current slide; "" removes the name,
-// for the automatic choice.
+// setLayout names a layout in the front matter of the current slide; ""
+// removes the name, for the automatic choice.
 func (a *App) setLayout(name string) {
 	a.reparse()
 	if len(a.doc.Deck.Slides) == 0 {
@@ -640,26 +693,48 @@ func (a *App) setLayout(name string) {
 	}
 	s := a.doc.Deck.Slides[a.slide]
 	lines := strings.Split(a.text, "\n")
-	for i := s.Line; i <= s.EndLine && i < len(lines); i++ {
-		t := strings.TrimSpace(lines[i])
-		if _, ok := deck.LayoutDirective(t); ok {
-			if name == "" {
-				a.replaceLines(i, i+1, "")
+	// Layout comments, as in Marpit, go: the front matter names it now.
+	for i := min(s.EndLine, len(lines)-1); i >= s.Line; i-- {
+		if _, ok := deck.LayoutDirective(lines[i]); ok {
+			a.replaceLines(i, i+1, "")
+		}
+	}
+	isLayout := func(l string) bool {
+		k, _, ok := strings.Cut(l, ":")
+		return ok && strings.EqualFold(strings.TrimSpace(k), "layout") && !strings.HasPrefix(l, " ")
+	}
+	switch {
+	case s.MetaEnd >= 0:
+		for i := s.Sep + 1; i < s.MetaEnd; i++ {
+			if !isLayout(lines[i]) {
+				continue
+			}
+			if name != "" {
+				a.replaceLines(i, i+1, "layout: "+name+"\n")
+			} else if len(s.Meta) == 1 {
+				// The front matter had only the layout: it goes.
+				a.replaceLines(i, s.MetaEnd+1, "")
 			} else {
-				a.replaceLines(i, i+1, "<!-- layout: "+name+" -->\n")
+				a.replaceLines(i, i+1, "")
 			}
 			a.reparse()
 			return
 		}
+		if name != "" {
+			a.replaceLines(s.Sep+1, s.Sep+1, "layout: "+name+"\n")
+		}
+	case name == "":
+	case s.Sep >= 0:
+		a.replaceLines(s.Sep+1, s.Sep+1, "layout: "+name+"\n---\n")
+	case a.slide > 0:
+		// A slide that starts at a heading (split: in the document meta)
+		// gets a separator with its front matter.
+		a.replaceLines(s.Line, s.Line, "---\nlayout: "+name+"\n---\n")
+	default:
+		// The first slide of a deck without front matter: an empty one for
+		// the document comes first.
+		a.replaceLines(0, 0, "---\n---\nlayout: "+name+"\n---\n")
 	}
-	if name == "" {
-		return
-	}
-	at := s.Line
-	for at <= s.EndLine && at < len(lines) && strings.TrimSpace(lines[at]) == "" {
-		at++
-	}
-	a.replaceLines(at, at, "<!-- layout: "+name+" -->\n\n")
 	a.reparse()
 }
 
@@ -763,6 +838,9 @@ func (a *App) zoom(dir int) {
 // ---- window ----
 
 func (a *App) splitRect() win.RECT {
+	if a.sm.on {
+		return win.RECT{}
+	}
 	rc, _ := a.wnd.Hwnd().GetClientRect()
 	x := int32(float64(rc.Right) * a.cfg.Split)
 	top := a.tb.Height()
@@ -788,6 +866,10 @@ func (a *App) layout() {
 		bottom -= h
 	} else {
 		a.sb.Hwnd().ShowWindow(co.SW_HIDE)
+	}
+	if a.sm.on {
+		a.sm.layout(win.RECT{Top: tbH, Right: rc.Right, Bottom: bottom})
+		return
 	}
 	split := a.splitRect()
 	h := max(0, bottom-tbH)
@@ -1074,12 +1156,14 @@ func (a *App) menuBar(index int, at win.POINT) {
 	case 4: // View
 		items(m, cmdPresent, "&Present\tF5", cmdPresentHere, "Present from this &slide\tShift+F5",
 			cmdPresentScreen, "Present on this scr&een", nil,
+			cmdSlideMode, "Slide &editor\tCtrl+Shift+E", nil,
 			cmdNotes, "Speaker &notes", cmdStatusBar, "S&tatus bar", cmdWordWrap, "&Word wrap", nil,
 			cmdZoomIn, "&Bigger text\tCtrl+=", cmdZoomOut, "S&maller text\tCtrl+-")
 		m.CheckMenuItemByCmd(a.cfg.PresentHere, cmdPresentScreen)
 		m.CheckMenuItemByCmd(a.cfg.Notes, cmdNotes)
 		m.CheckMenuItemByCmd(a.cfg.StatusBar, cmdStatusBar)
 		m.CheckMenuItemByCmd(a.cfg.WordWrap, cmdWordWrap)
+		m.CheckMenuItemByCmd(a.sm.on, cmdSlideMode)
 	case 5: // Help
 		items(m, cmdHelp, "&Help\tF1", cmdUpdate, "Check for up&dates...", nil, cmdAbout, "&About "+appName)
 	}

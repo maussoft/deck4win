@@ -4,25 +4,30 @@ author: Maussoft B.V.
 date: December 2026
 footer: deck4win, content and layout apart
 theme: default
+transition: fade
+---
+notes: The first slide gets the title layout by itself.
 ---
 
 # deck4win
 
 Slide decks in Markdown, laid out by a theme
 
-<!-- The first slide gets the title layout by itself. -->
-
+---
+notes: |
+  A slide starts with its own front matter, like the deck does.
+  The list is written with *, so it builds one item at a time.
 ---
 
 ## Content here, layout in the theme
 
-- The deck is a Markdown file: **content only**
-- The theme is a small CSS file: *all of the look*
-- A slide never says how it looks, only what it is
-- Change the theme and every slide follows
+* The deck is a Markdown file: **content only**
+* The theme is a small CSS file: *all of the look*
+* A slide never says how it looks, only what it is
+* Change the theme and every slide follows
 
-<!-- A comment that is not a layout directive is a speaker note. -->
-
+---
+transition: push
 ---
 
 # A section
@@ -48,17 +53,48 @@ func main() {
 > The code shrinks when a line is too long.
 
 ---
+layout: comparison
+build: yes
+---
+
+## Comparison
+
+### Before
+
+- Six steps
+- Admin rights
+
+***
+
+### After
+
+- Two steps
+- Per user
+
+---
 
 ## Pictures
 
 A picture on a line of its own is content. The theme decides where it goes:
-next to the text in the *image-right* layout.
+covering the right half in the *image-right* layout.
 
 - PNG, JPEG, GIF and SVG
 - Pictures on the web are not downloaded
 
-![A bar chart](chart.svg)
+![Landscape](landscape.jpg)
 
+---
+layout: picture-with-caption
+---
+
+## A caption
+
+The picture covers the rest of the slide, cropped to fit.
+
+![Landscape](landscape.jpg)
+
+---
+transition: zoom
 ---
 
 ## The view from here
@@ -68,6 +104,14 @@ next to the text in the *image-right* layout.
 ---
 
 > Separating content from presentation is the whole point.
+
+---
+layout: lead
+---
+
+# Lead
+
+Everything centered, as in Marpit
 
 ---
 
@@ -84,8 +128,8 @@ next to the text in the *image-right* layout.
 | default     | anything else                  | title, body          |
 
 ---
-
-<!-- layout: blank -->
+layout: blank
+---
 
 ## A long slide
 

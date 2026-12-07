@@ -197,6 +197,7 @@ other tools need fewer changes; use one of the three.
 | `width`, `height`  | The size of a slide in px (or pt). Default 1280 by 720. Everything is drawn in these units.  |
 | `background` ...   | The background of every slide: see [Backgrounds](#backgrounds).                               |
 | text properties    | The defaults for all text: see [Text properties](#text-properties).                          |
+| `transition`       | How slides come in when presenting: `none`, `fade`, `push`, `wipe` or `zoom`, with an optional duration (`fade 0.6s`). In a `@layout`, for the slides of that layout. A deck can override it, see [Animations](decks.md#animations). |
 | `--name`           | Custom properties: see below.                                                                |
 
 The slide size sets the shape of the slides (16:9 for 1280 by 720, 4:3 for
@@ -940,11 +941,23 @@ layout:
 | `section`     | `.title`, `.rule`, `.body`                                 |
 | `columns`     | `.title`, `.left`, `.right`                                |
 | `columns-3`   | `.title`, `.left`, `.middle`, `.right`                     |
-| `image-right` | `.title`, `.body`, `.images`                               |
-| `image-left`  | `.title`, `.body`, `.images`                               |
+| `image-right` | `.title`, `.body`, `.images` (the right half, `object-fit: cover`) |
+| `image-left`  | `.title`, `.body`, `.images` (the left half, `object-fit: cover`)  |
 | `image`       | `.images`, `.title`, `.body` (no footer and page)          |
 | `quote`       | `.title`, `.body`                                          |
 | `blank`       | `.body`                                                    |
+| `comparison`  | as `columns`, with headings in the parts styled            |
+| `title-only`  | `.title`                                                   |
+| `content-with-caption` | `.title`, `.left` (part 1, the caption), `.right` (part 2) |
+| `picture-with-caption` | `.title`, `.body`, `.images` (no footer)          |
+| `lead`        | `.body`, centered                                          |
+
+A slide may also name a layout by its PowerPoint or Marpit name:
+`title-slide`, `title-and-content` (and `content`), `section-header`,
+`two-content`, `three-content`, `bg`, `bg-left` and `bg-right` give
+`title`, `default`, `section`, `columns`, `columns-3`, `image`,
+`image-left` and `image-right`. A theme that has a layout of such a name
+itself gets that one.
 
 Print the full CSS of a built-in theme with:
 
@@ -1085,6 +1098,7 @@ Every property deck4win reads, and where:
 | `margin`, `margin-top`, `margin-bottom` |             |        | ✓       |
 | `background`, `background-color`| ✓                   | ✓      | ✓ (colour only) |
 | `background-image`, `background-size` | ✓             | ✓      |         |
+| `transition`                    | ✓                   |        |         |
 | `border-radius`                 |                     | ✓      | ✓       |
 | `border-left`, `border-bottom`, `-color` |            |        | ✓       |
 | `vertical-align`                |                     | ✓      |         |

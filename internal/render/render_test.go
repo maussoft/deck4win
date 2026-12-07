@@ -2,6 +2,7 @@ package render
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestDemo(t *testing.T) {
 	}
 	r := New()
 	doc := r.Open(string(src), "../../examples")
-	want := []string{"title", "default", "section", "columns", "image-right", "image", "quote", "default", "blank"}
+	want := []string{"title", "default", "section", "columns", "comparison", "image-right", "picture-with-caption", "image", "quote", "lead", "default", "blank"}
 	for i, p := range r.Pages(doc) {
 		if p.Layout != want[i] {
 			t.Errorf("slide %d: layout %s, want %s", i+1, p.Layout, want[i])
@@ -62,5 +63,52 @@ func TestOverflowWarns(t *testing.T) {
 	doc := r.Open(manyPoints(60), "")
 	if p := r.Slide(doc.Deck, doc.Theme, 1, ""); len(p.Warnings) == 0 {
 		t.Error("no warning for content that cannot fit")
+	}
+}
+
+func TestStepsAndTransitions(t *testing.T) {
+	r := New()
+	src := "---\ntransition: fade 300ms\n---\n\n# T\n\n---\ntransition: push\nlayout: two-content\n---\n\n## S\n\n* a\n* b\n  * c\n\n***\n\n1) d\n\n- e\n"
+	doc := r.Open(src, "")
+	p0 := r.Slide(doc.Deck, doc.Theme, 0, "")
+	if p0.Transition != "fade" || p0.Duration != 0.3 || p0.Steps != 0 {
+		t.Errorf("slide 1: %q %v %d", p0.Transition, p0.Duration, p0.Steps)
+	}
+	p := r.Slide(doc.Deck, doc.Theme, 1, "")
+	if p.Transition != "push" || p.Layout != "columns" || p.Steps != 4 {
+		t.Fatalf("slide 2: %q %q %d", p.Transition, p.Layout, p.Steps)
+	}
+	prev := -1
+	for s := 0; s <= p.Steps; s++ {
+		n := len(p.At(s).Items)
+		if n <= prev {
+			t.Errorf("step %d: %d items, not more than %d", s, n, prev)
+		}
+		prev = n
+	}
+	if len(p.At(p.Steps).Items) != len(p.Items) {
+		t.Errorf("the last step does not show everything")
+	}
+}
+
+func TestNumberingAndOverrides(t *testing.T) {
+	r := New()
+	src := "---\nfooter: Deck\n---\n\n# T\n\n---\nnumbering: skip\nfooter: Special\n---\n\n## A\n\n---\n\n## B\n"
+	doc := r.Open(src, "")
+	text := func(p *Page) string {
+		var b strings.Builder
+		for _, it := range p.Items {
+			if t, ok := it.(*Text); ok {
+				b.WriteString(t.Text + "|")
+			}
+		}
+		return b.String()
+	}
+	a, b := text(r.Slide(doc.Deck, doc.Theme, 1, "")), text(r.Slide(doc.Deck, doc.Theme, 2, ""))
+	if !strings.Contains(a, "Special") || strings.Contains(a, " / ") {
+		t.Errorf("slide 2: %s", a)
+	}
+	if !strings.Contains(b, "Deck") || !strings.Contains(b, "2 / 2") {
+		t.Errorf("slide 3: %s", b)
 	}
 }

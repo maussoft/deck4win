@@ -85,7 +85,7 @@ func main() {
 			fail(err)
 		}
 	case strings.EqualFold(filepath.Ext(out), ".html") || strings.EqualFold(filepath.Ext(out), ".htm"):
-		data, err := html.Write(pages, doc.Deck.Meta["title"], doc.Deck.Meta["author"], !*noNotes)
+		data, err := html.Write(pages, doc.Deck.Meta, !*noNotes)
 		if err == nil {
 			err = os.WriteFile(out, data, 0o644)
 		}

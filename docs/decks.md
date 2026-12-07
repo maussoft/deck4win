@@ -11,9 +11,11 @@ This page describes everything a deck can contain. When something here says
 - [The shape of a deck](#the-shape-of-a-deck)
 - [Front matter](#front-matter)
 - [Slides](#slides)
+- [Slide meta](#slide-meta)
 - [Parts](#parts)
 - [Layouts](#layouts)
 - [Speaker notes](#speaker-notes)
+- [Animations](#animations)
 - [Markdown on a slide](#markdown-on-a-slide)
 - [Pictures](#pictures)
 - [What a deck cannot do](#what-a-deck-cannot-do)
@@ -37,13 +39,14 @@ theme: default
 Where we are and where we go
 
 ---
+transition: fade
+notes: Thank the installer team.
+---
 
 ## What went well
 
-- Shipped the new installer
-- Support tickets down by a third
-
-<!-- Thank the installer team. -->
+* Shipped the new installer
+* Support tickets down by a third
 
 ---
 
@@ -58,13 +61,17 @@ The new one takes two.
 
 From top to bottom:
 
-1. The **front matter**, between the first two `---` lines: values about the
-   deck as a whole.
+1. The **front matter**, between the first two `---` lines: the document
+   meta, values about the deck as a whole.
 2. **Slides**, separated by lines of `---`.
-3. Within a slide, **parts**, separated by `***` (or `___`), for content that
-   belongs side by side.
-4. **HTML comments** on their own lines: speaker notes, or the one
-   directive a slide can have, `<!-- layout: name -->`.
+3. At the top of a slide, right after its `---`, an optional **slide meta**:
+   a front matter of its own, ended by another `---` line, with the slide's
+   layout, transition, build and speaker notes.
+4. Within a slide, **parts**, separated by `***` (or `___`), for columns.
+   Parts have no meta: the separator is all they need.
+
+Like a stream of YAML documents, every slide is a document that may start
+with its own fields: first the document meta, then each slide's meta.
 
 ## Front matter
 
@@ -90,8 +97,15 @@ event: All hands
   (`date: 10:30, Monday`).
 - Lines starting with `#` are comments. Empty lines and lines without a `:`
   are skipped.
-- It is not full YAML: there are no lists, no nested values and no
-  multi-line values.
+- A value of `|` takes the indented lines below it as they are; `>` joins
+  them into one line (blank lines still divide paragraphs):
+
+  ```markdown
+  notes: |
+    First this.
+    Then that.
+  ```
+- It is not full YAML: there are no lists and no nested values.
 
 ### Keys with a meaning
 
@@ -102,6 +116,13 @@ event: All hands
 | `author` | The author of the PDF. The built-in themes show it on the title slide.                       |
 | `date`   | The built-in themes show it on the title slide.                                              |
 | `footer` | The built-in themes show it at the bottom of every slide except the title slide and pictures. |
+| `transition` | The transition of every slide, see [Animations](#animations). Without it: the theme's.  |
+| `build`  | `yes` makes every list of the deck [build](#animations).                                       |
+| `numbering` | `hide` or `skip` for every slide, see [Slide meta](#slide-meta).                            |
+| `background` | A picture covering every slide, see [Slide meta](#slide-meta).                             |
+| `header` | Text the built-in themes show at the top of every slide but the title slide and pictures.       |
+| `split`  | `2` starts a new slide at every `#` and `##` heading too (any level from 1 to 6: that level and above). |
+| `lang`   | The language of the deck, for the HTML export (`lang: nl`).                                     |
 
 Any other key is allowed. It does nothing by itself, but a theme can show it
 anywhere with a template such as `content: "{event}"` (see
@@ -178,6 +199,72 @@ matter.
 Where we are and where we go
 ```
 
+## Slide meta
+
+A slide can start with a front matter of its own: lines of `key: value`
+right after its `---` (no blank line between), ended by a line of `---`.
+
+```markdown
+---
+layout: two-content
+transition: push
+build: yes
+notes: |
+  Start with the left column.
+  Ask who has used the old installer.
+---
+
+## Two options
+
+Keep the old installer.
+
+***
+
+Ship the new one.
+```
+
+| Key          | Value                                                                      |
+| ------------ | -------------------------------------------------------------------------- |
+| `layout`     | a layout of the theme, see [Naming a layout](#naming-a-layout)             |
+| `transition` | how the slide comes in: `none`, `fade`, `push`, `wipe` or `zoom`           |
+| `build`      | `yes`: the lists of the slide appear item by item; `no`: they do not       |
+| `notes`      | the speaker notes; use `|` for more than one line                          |
+| `numbering`  | `hide`: no slide number on this slide; `skip`: not counted either          |
+| `background` | a picture covering the slide, behind the content (`background: sky.jpg`)   |
+| `header`, `footer` | text for the theme's header and footer, instead of the deck's        |
+
+- The document meta gives every slide its default: `transition`, `build`,
+  `numbering`, `background`, `header` and `footer` there apply to all
+  slides, and a slide's meta overrides them for that slide only. Nothing
+  carries over from one slide to the next.
+- These keys are the only ones. A slide that starts with any other
+  `key: value` line, such as `Price: 10 euro`, starts with content.
+- The first slide's meta comes after the document meta:
+
+  ```markdown
+  ---
+  title: Quarterly review
+  ---
+  layout: lead
+  ---
+
+  # Quarterly review
+  ```
+
+  A deck without document meta starts with an empty one (`---` twice) to
+  give its first slide meta.
+- The syntax is the one of [Slidev](https://sli.dev/guide/syntax#frontmatter-layouts),
+  and of the front matter of the deck: a deck is a series of documents,
+  each with its own fields.
+
+### Slides at headings
+
+`split: 2` in the document meta also starts a new slide at every heading
+of level 2 or higher (`#` and `##`), as if a `---` stood before it. A
+heading that is the first content of a slide does not start another one,
+so `---` and a heading can still be used together. Such a slide has no
+meta of its own until you add a `---` before its heading.
+
 ## Parts
 
 A thematic break, `***` or `___` on a line of its own, divides a slide into
@@ -211,6 +298,9 @@ Ship the new one.
   below each other, as one body.
 - `---` cannot be used for parts, it is the slide break. `- - -` and
   `* * *` (with spaces) are thematic breaks too, and so are parts.
+- Parts need no meta of their own. A layout puts them in its columns: in
+  `comparison`, start each part with a `###` heading; in
+  `content-with-caption`, part 1 is the caption and part 2 the content.
 
 ## Layouts
 
@@ -244,65 +334,76 @@ above, plus `image-left` and `blank`.
 
 ### Naming a layout
 
-A slide can name its layout with one comment:
+A slide names its layout in its [meta](#slide-meta):
 
 ```markdown
-## Our office
+---
+layout: image-left
+---
 
-<!-- layout: image-left -->
+## Our office
 
 ![The office](office.jpg)
 
 Five minutes from the station.
 ```
 
-- The comment must be on its own lines (an HTML block), anywhere on the
-  slide. The usual place is right after the heading or at the top.
 - `layout` and the name are not case-sensitive. Names consist of letters,
   digits, `-` and `_`.
-- When there are several, the last one wins.
 - A name the theme does not have gives the `default` layout and a warning.
-- The directive is the only thing a deck can say about the look of a
-  slide. It names a layout of the theme; it cannot describe one. Change
-  the theme, and the slide gets the new theme's layout of that name.
+- The name is the only thing a deck says about the look of a slide. It
+  names a layout of the theme; it cannot describe one. Change the theme,
+  and the slide gets the new theme's layout of that name.
+- A deck from Marpit may name it with a comment, `<!-- layout: name -->`,
+  anywhere on the slide. The meta wins over the comment.
 
 In the app, the Layout button in the toolbar (and Slide, Layout) shows the
 layout of the current slide and lists the theme's layouts. Picking one
-writes the directive; picking Automatic removes it.
+writes `layout:` in the slide meta; picking Automatic removes it.
 
 ### The layouts of the built-in themes
 
-| Layout        | What it shows                                                                    |
-| ------------- | -------------------------------------------------------------------------------- |
-| `title`       | The title of the deck: heading, subtitle, author and date, on the accent colour. |
-| `section`     | The start of a section: a large centered heading, with optional text below it.   |
-| `default`     | A heading and the content below it.                                              |
-| `columns`     | A heading and two parts side by side.                                            |
-| `columns-3`   | A heading and three parts side by side.                                          |
-| `image-right` | A heading, text on the left and the pictures on the right.                       |
-| `image-left`  | A heading, the pictures on the left and text on the right.                       |
-| `image`       | The pictures filling the slide, with the heading on a dark band at the bottom.   |
-| `quote`       | A quote, large and centered.                                                     |
-| `blank`       | All content in one large region, without a separate title.                       |
+The built-in themes have the default layouts of PowerPoint and the slide
+types of Marpit. A slide may use either name.
 
-All but `title` and `image` show the footer and the slide number.
+| Layout                 | Also named                              | What it shows                                                                      |
+| ---------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
+| `title`                | `title-slide` (PowerPoint: Title Slide) | The title of the deck: heading, subtitle, author and date, on the accent colour.   |
+| `default`              | `title-and-content`, `content`          | A heading and the content below it.                                                |
+| `section`              | `section-header`                        | The start of a section: a large centered heading, with optional text below it.     |
+| `columns`              | `two-content`                           | A heading and two parts side by side.                                              |
+| `columns-3`            | `three-content`                         | A heading and three parts side by side.                                            |
+| `comparison`           | (PowerPoint: Comparison)                | Two parts side by side, each starting with its own `###` heading.                  |
+| `title-only`           | (PowerPoint: Title Only)                | Only the heading; other content is left out.                                       |
+| `blank`                | (PowerPoint: Blank)                     | All content in one large region, without a separate title.                         |
+| `content-with-caption` | (PowerPoint: Content with Caption)      | The heading and part 1 small on the left, part 2 large on the right.               |
+| `picture-with-caption` | (PowerPoint: Picture with Caption)      | The heading and text on the left, the pictures covering the rest.                  |
+| `image`                | `bg` (Marpit: `![bg]`)                  | The pictures covering the slide, with the heading on a dark band at the bottom.    |
+| `image-right`          | `bg-right` (Marpit: `![bg right]`)      | The heading and text on the left, the pictures covering the right half.            |
+| `image-left`           | `bg-left` (Marpit: `![bg left]`)        | The pictures covering the left half, the heading and text on the right.            |
+| `lead`                 | (Marpit: `class: lead`)                 | All content centered on the slide.                                                 |
+| `quote`                |                                         | A quote, large and centered.                                                       |
+
+All but `title`, `image` and `picture-with-caption` show the footer, and
+all but `title` and `image` the slide number. Pictures in the `image`
+layouts and `picture-with-caption` cover their region edge to edge, cut off
+where they do not fit, as Marpit's background pictures do.
 
 ## Speaker notes
 
-Every HTML comment on its own lines, other than a layout directive, is a
-speaker note.
+The speaker notes of a slide are the `notes` field of its
+[meta](#slide-meta):
 
 ```markdown
+---
+notes: |
+  Q3 was lower because of the summer.
+  Mention the new contract with the city.
+---
+
 ## Revenue
 
 ![Revenue per quarter](revenue.svg)
-
-<!--
-Q3 was lower because of the summer.
-Mention the new contract with the city.
--->
-
-<!-- Ask for questions. -->
 ```
 
 - Notes are shown below the preview in the app (View, Speaker notes) and in
@@ -310,12 +411,46 @@ Mention the new contract with the city.
   presentation or in the PDF. An HTML export contains them, unless it is
   made without speaker notes (a file type in the save dialog, or
   `deck4win-cli -no-notes`).
-- A slide can have several notes; they are shown in order, with a blank
-  line between them.
-- A note can span several lines.
-- A comment inside a paragraph (`Some text <!-- like this --> here`) is
-  not a note: it is left out entirely.
-- A comment inside a list item is a note of the slide.
+- For decks from Marpit, HTML comments on their own lines are notes too
+  (except a layout comment); they come after the `notes` field. A comment
+  inside a paragraph is left out.
+
+## Animations
+
+When presenting (in the app and in an HTML export), slides can come in
+with a transition, and lists can build: their items appear one at a time.
+The preview, the PDF and the PNGs always show the whole slide.
+
+**Transitions.** `none`, `fade`, `push` (the new slide pushes the old one
+out to the left), `wipe` (the new slide is uncovered from the left) and
+`zoom` (the new slide grows in from the middle). A slide gets, in this
+order of preference:
+
+1. the `transition` of its [meta](#slide-meta);
+2. the `transition` of the document meta, for all slides;
+3. the theme's `transition` (see [Themes](themes.md#the-slide-slide)); the
+   built-in themes have none.
+
+The duration may follow the name:
+`transition: fade 0.6s` (or `600ms`). Without it a transition takes 0.4s.
+Going back plays the transition of the slide you leave, in reverse.
+
+**Builds.** A list builds when it is written with `*` bullets, or numbered
+with `1)` instead of `1.`, as in Marpit:
+
+```markdown
+* Appears first
+* Then this
+  * and this, nested
+* Last
+```
+
+`build: yes` in a slide's meta makes all its lists build, in the document
+meta all lists of the deck. The next key (→, Space, a click) shows the next
+item; when all are shown it goes to the next slide. Going back hides the
+items again, one by one; going back to a previous slide shows it whole. In
+the speaker view of an HTML export, the items still to come are shown
+faintly.
 
 ## Markdown on a slide
 
@@ -330,8 +465,8 @@ column are the ones a theme styles (see [Elements](themes.md#elements)).
 | ---------------------------------------- | --------------------------------- | -------------- |
 | `# Heading` to `###### Heading`          | a heading of level 1 to 6         | `h1` to `h6`   |
 | text with a blank line after it          | a paragraph                       | `p`            |
-| `- item`, `* item`, `+ item`             | a bullet list                     | `ul`, `li`     |
-| `1. item`, `1) item`                     | a numbered list                   | `ol`, `li`     |
+| `- item`, `* item`, `+ item`             | a bullet list (`*` builds)        | `ul`, `li`     |
+| `1. item`, `1) item`                     | a numbered list (`1)` builds)     | `ol`, `li`     |
 | `- [ ] open`, `- [x] done`               | a task list                       | `ul`, `li`     |
 | `> quoted`                               | a quote                           | `blockquote`   |
 | ` ``` ` or `~~~` fences, or 4 spaces in  | a code block                      | `pre`          |
@@ -503,11 +638,11 @@ deck has no way to:
 - give a slide a background picture (a theme layout can: see
   [Backgrounds](themes.md#backgrounds));
 - size a picture;
-- use HTML: HTML blocks and inline HTML are left out (comments are notes);
-- build up a slide step by step, or animate.
+- use HTML: HTML blocks and inline HTML are left out (comments are notes).
 
 What a deck can do instead: choose the theme (`theme:`), pass values to it
-(front matter), name a layout for one slide (`<!-- layout: name -->`), and
+(front matter), name a layout for one slide (`layout:` in its meta), choose
+transitions and builds, and
 structure its content with headings, parts, lists and pictures. When a slide
 needs a look that no layout gives, add a layout to the theme, with a name
 that says what the slide *is* (`big-number`, `team`, `agenda`), and name it
@@ -535,7 +670,8 @@ Problems are shown in the status bar of the app, and printed by
 | Warning                                         | Means                                                                       |
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
 | `theme "x" not found, using the default theme`  | No theme of that name, see [Choosing a theme](#choosing-a-theme).          |
-| `slide N: the theme has no layout "x"`          | The layout directive names a layout the theme does not have.               |
+| `slide N: the theme has no layout "x"`          | The slide meta names a layout the theme does not have.                     |
+| `slide N: slide meta: unknown transition "x"`  | Not one of `none`, `fade`, `push`, `wipe`, `zoom` or a duration (also for the front matter and the theme). |
 | `slide N: the content does not fit in region .x`| Even at 30% the content is too large; split the slide.                      |
 | `slide N: layout x has no region for the body`  | The named layout has nowhere to show the content (a theme problem).        |
 | `slide N: more parts than layout x has columns` | Extra parts were joined into the last column.                              |
