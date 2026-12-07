@@ -301,14 +301,14 @@ func showAbout(a *App) {
 }
 
 // installed reports whether this is the copy the MSI installed, in
-// %LOCALAPPDATA%\Programs\word4win, and not the portable exe. A portable copy
+// %LOCALAPPDATA%\Programs\deck4win, and not the portable exe. A portable copy
 // cannot update itself: the MSI would install a second copy next to it.
 func installed() bool {
 	exe, err := os.Executable()
 	if err != nil {
 		return false
 	}
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "word4win")
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", appName)
 	return strings.EqualFold(filepath.Clean(filepath.Dir(exe)), filepath.Clean(dir))
 }
 
@@ -345,7 +345,7 @@ func (a *App) checkForUpdates() {
 	path, err := update.Download(context.Background(), r, os.TempDir(), nil)
 	restore()
 	if err == nil {
-		log := filepath.Join(os.TempDir(), "word4win-update.log")
+		log := filepath.Join(os.TempDir(), appName+"-update.log")
 		err = exec.Command("msiexec", "/i", path, "/l*v", log).Start()
 	}
 	if err != nil {
