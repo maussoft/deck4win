@@ -324,7 +324,8 @@ func (sm *slideMode) load(i int) {
 	sm.part = &doc.Part{Dir: a.dir()}
 	sd := sm.sd
 	sm.meta = sd.Meta
-	setWindowText(sm.title, sd.Title)
+	// The title box is plain text: it shows the title as it reads.
+	setWindowText(sm.title, deck.InlineText(sd.Title))
 	setWindowText(sm.notes, strings.ReplaceAll(sd.Meta.Notes, "\n", "\r\n"))
 	parts := sd.Parts
 	if len(parts) == 0 {
@@ -449,6 +450,11 @@ func (sm *slideMode) read() *deck.SlideDoc {
 	old := sm.sd
 	sd := &deck.SlideDoc{Meta: old.Meta}
 	sd.Title = strings.TrimSpace(windowText(sm.title))
+	if sd.Title == deck.InlineText(old.Title) {
+		sd.Title = old.Title // unchanged: it keeps the markup it had
+	} else {
+		sd.Title = deck.EscapeText(sd.Title)
+	}
 	if sd.Title != "" {
 		sd.TitleLevel = old.TitleLevel
 		if sd.TitleLevel == 0 {

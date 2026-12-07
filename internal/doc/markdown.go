@@ -488,6 +488,10 @@ type mdWriter struct {
 	b    strings.Builder
 	save ImageSaver
 	err  error
+	// part writes a column of a slide, where every thematic break (---,
+	// ***, ___) divides columns or slides: rules are left out, and lines
+	// that would be one are escaped.
+	part bool
 }
 
 // WriteMarkdown converts a document to Markdown. What Markdown cannot
@@ -497,7 +501,19 @@ func WriteMarkdown(d *Document, save ImageSaver) ([]byte, error) {
 	if save == nil {
 		save = DataImageSaver
 	}
-	w := &mdWriter{save: save}
+	return writeMarkdown(d, &mdWriter{save: save})
+}
+
+// WriteMarkdownPart is WriteMarkdown for a column of a slide: nothing in it
+// becomes a column or slide break.
+func WriteMarkdownPart(d *Document, save ImageSaver) ([]byte, error) {
+	if save == nil {
+		save = DataImageSaver
+	}
+	return writeMarkdown(d, &mdWriter{save: save, part: true})
+}
+
+func writeMarkdown(d *Document, w *mdWriter) ([]byte, error) {
 	w.blocks(d.Blocks)
 	out := strings.TrimRight(w.b.String(), "\n") + "\n"
 	if strings.TrimSpace(out) == "" {
@@ -567,6 +583,12 @@ func (w *mdWriter) blocks(blocks []Block) {
 			prev = kindTable
 		case *Paragraph:
 			switch {
+			case v.Rule && w.part:
+				// A slide has no rules, a break is a new column or slide:
+				// the dashes the rule was typed as stay text.
+				blank()
+				w.b.WriteString("\\---\n")
+				prev = kindPara
 			case v.Rule:
 				blank()
 				w.b.WriteString("---\n")
@@ -691,8 +713,9 @@ func trimPrefix(runs []Run, n int) []Run {
 }
 
 var (
-	orderedStart = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)
-	bulletStart  = regexp.MustCompile(`^([-+*])(\s|$)`)
+	thematicBreak = regexp.MustCompile(`^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$`)
+	orderedStart  = regexp.MustCompile(`^(\d+)([.)])(\s|$)`)
+	bulletStart   = regexp.MustCompile(`^([-+*])(\s|$)`)
 )
 
 // escapeLineStart escapes what would make a paragraph a heading, list,
@@ -710,8 +733,8 @@ func escapeLineStart(s string) string {
 			line = line[:m[3]] + "\\" + line[m[3]:]
 		case strings.HasPrefix(line, "    "):
 			line = "&#32;" + strings.TrimLeft(line, " ")
-		case line == "---" || line == "===" || line == "***":
-			line = "\\" + line
+		case line == "---" || line == "===" || line == "***" || thematicBreak.MatchString(line):
+			line = "\\" + strings.TrimLeft(line, " ")
 		}
 		lines = append(lines, line)
 	}

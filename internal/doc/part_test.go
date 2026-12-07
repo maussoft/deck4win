@@ -34,3 +34,26 @@ func TestPartRoundTrip(t *testing.T) {
 		t.Errorf("pictures were saved again: %v", files)
 	}
 }
+
+// Nothing typed in a column box divides the slide: the columns are a
+// setting of the slide, not something in its text.
+func TestPartHasNoBreaks(t *testing.T) {
+	p := &Part{}
+	d := &Document{}
+	for _, s := range []string{"before", "---", "***", "* * *", "___", "- - -", "  ***", "after"} {
+		d.Blocks = append(d.Blocks, &Paragraph{Runs: []Run{{Text: s}}})
+	}
+	d.Blocks = append(d.Blocks, &Paragraph{Rule: true})
+	md, err := p.Markdown(WriteRTF(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(md, "\n") {
+		if thematicBreak.MatchString(line) {
+			t.Errorf("a break: %q in\n%s", line, md)
+		}
+	}
+	if !strings.Contains(md, "before") || !strings.Contains(md, "after") {
+		t.Errorf("text lost:\n%s", md)
+	}
+}

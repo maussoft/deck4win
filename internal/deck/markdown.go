@@ -9,6 +9,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 var md = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough,
@@ -146,6 +147,18 @@ func (r *reader) imagesOnly(n ast.Node) []Block {
 	return imgs
 }
 
+// textOf is the text of a text node as it is shown: with the backslash
+// escapes (\*) and the entity and character references (&amp;) resolved.
+func textOf(t *ast.Text, src []byte) string {
+	v := t.Segment.Value(src)
+	if t.IsRaw() {
+		return string(v)
+	}
+	v = util.UnescapePunctuations(v)
+	v = util.ResolveNumericReferences(v)
+	return string(util.ResolveEntityNames(v))
+}
+
 func plain(n ast.Node, src []byte) string {
 	var b strings.Builder
 	ast.Walk(n, func(c ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -185,7 +198,7 @@ func (r *reader) inlines(parent ast.Node, st style) []Inline {
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 		switch v := n.(type) {
 		case *ast.Text:
-			add(string(v.Segment.Value(r.src)), st)
+			add(textOf(v, r.src), st)
 			switch {
 			case v.HardLineBreak():
 				out = append(out, Inline{Break: true})
@@ -290,4 +303,36 @@ func (r *reader) table(t *east.Table) *Table {
 		}
 	}
 	return out
+}
+
+// InlineText is the text of a line of inline Markdown, without its markup:
+// what a reader sees of it.
+func InlineText(markdown string) string {
+	d := Parse("## " + strings.ReplaceAll(markdown, "\n", " "))
+	if len(d.Slides) == 0 || len(d.Slides[0].Blocks) == 0 {
+		return markdown
+	}
+	h, ok := d.Slides[0].Blocks[0].(*Heading)
+	if !ok {
+		return markdown
+	}
+	var b strings.Builder
+	for _, in := range h.Text {
+		b.WriteString(in.Text)
+	}
+	return b.String()
+}
+
+// EscapeText writes plain text as inline Markdown that reads back as the
+// same text: the characters that would start markup get a backslash.
+func EscapeText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '`', '*', '_', '[', ']', '~', '|', '<', '&', '#':
+			b.WriteRune('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

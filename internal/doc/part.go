@@ -45,7 +45,7 @@ func (p *Part) Markdown(rtf []byte) (string, error) {
 		}
 		return saveNew(img)
 	}
-	md, err := WriteMarkdown(d, save)
+	md, err := WriteMarkdownPart(d, save)
 	return strings.TrimRight(string(md), "\n"), err
 }
 
