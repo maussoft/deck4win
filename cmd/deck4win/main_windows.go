@@ -9,7 +9,9 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/maussoft/deck4win/internal/diag"
 	"github.com/maussoft/deck4win/internal/ui"
+	"github.com/maussoft/deck4win/internal/update"
 	"github.com/rodrigocfd/windigo/co"
 	wui "github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -20,9 +22,11 @@ var version = "dev"
 
 func main() {
 	runtime.LockOSThread() // the Win32 GUI is single-threaded
+	diag.Start("deck4win", version, update.Verify)
 
 	defer func() {
 		if r := recover(); r != nil {
+			diag.Crash(r, debug.Stack())
 			wui.MsgError(nil, "deck4win", "deck4win crashed", fmt.Sprintf("%v\n\n%s", r, debug.Stack()))
 			os.Exit(2)
 		}
@@ -32,5 +36,5 @@ func main() {
 	win.CoInitializeEx(co.COINIT_APARTMENTTHREADED | co.COINIT_DISABLE_OLE1DDE)
 	defer win.CoUninitialize()
 
-	os.Exit(ui.Run(version, ui.Options{Path: strings.Join(os.Args[1:], " ")}))
+	diag.Exit(ui.Run(version, ui.Options{Path: strings.Join(os.Args[1:], " ")}))
 }

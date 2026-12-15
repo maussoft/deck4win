@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/maussoft/deck4win/internal/diag"
 	"github.com/maussoft/deck4win/internal/html"
 	"github.com/maussoft/deck4win/internal/pdf"
 	"github.com/maussoft/deck4win/internal/raster"
@@ -186,9 +187,11 @@ func (a *App) openDialog() {
 
 // open reads a deck into the editor.
 func (a *App) open(path string) bool {
+	logged := diag.File("open", path)
 	restore := waitCursor()
 	data, err := os.ReadFile(path)
 	restore()
+	logged(err)
 	if err != nil {
 		a.fileError("open", path, err)
 		return false
@@ -276,7 +279,10 @@ func (a *App) write(path string) bool {
 	if a.crlf {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
-	if err := writeFileAtomic(path, []byte(text)); err != nil {
+	logged := diag.File("save", path)
+	err := writeFileAtomic(path, []byte(text))
+	logged(err)
+	if err != nil {
 		a.fileError("save", path, err)
 		return false
 	}
@@ -315,6 +321,7 @@ func (a *App) exportPDF() {
 	if !ok {
 		return
 	}
+	logged := diag.File("export", path)
 	restore := waitCursor()
 	pages := a.r.Pages(a.doc)
 	data, err := pdf.Write(pages, a.doc.Deck.Meta["title"], a.doc.Deck.Meta["author"])
@@ -322,6 +329,7 @@ func (a *App) exportPDF() {
 		err = writeFileAtomic(path, data)
 	}
 	restore()
+	logged(err)
 	if err != nil {
 		a.fileError("export", path, err)
 		return
@@ -345,6 +353,7 @@ func (a *App) exportHTML() {
 	if !ok {
 		return
 	}
+	logged := diag.File("export", path)
 	restore := waitCursor()
 	pages := a.r.Pages(a.doc)
 	data, err := html.Write(pages, a.doc.Deck.Meta, kind == 0)
@@ -352,6 +361,7 @@ func (a *App) exportHTML() {
 		err = writeFileAtomic(path, data)
 	}
 	restore()
+	logged(err)
 	if err != nil {
 		a.fileError("export", path, err)
 		return
@@ -375,6 +385,7 @@ func (a *App) exportPictures() {
 	if !ok {
 		return
 	}
+	logged := diag.File("export", dir)
 	restore := waitCursor()
 	pages := a.r.Pages(a.doc)
 	base := a.baseName()
@@ -389,6 +400,7 @@ func (a *App) exportPictures() {
 		}
 	}
 	restore()
+	logged(err)
 	if err != nil {
 		a.fileError("export to", dir, err)
 		return

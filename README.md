@@ -228,6 +228,12 @@ go run ./cmd/deck4win-cli -scale 1.5 deck.md out/     # out/slide-01.png ...
 go run ./cmd/deck4win-cli -theme dark -slide 3 deck.md slide3.png
 ```
 
+## Data
+
+deck4win keeps no log. When you record a problem in bugs4win, deck4win sends to
+it what you do and what it does, with pictures of its windows, until you stop the
+recording. What you type in password boxes is left out.
+
 ## Building
 
 deck4win is written in Go with [Windigo](https://github.com/rodrigocfd/windigo).
