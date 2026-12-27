@@ -16,6 +16,7 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -32,9 +33,8 @@ import (
 const (
 	idTitle  = 2001
 	idNotes  = 2002
-	idPart0  = 2100         // + the index of the column
-	maxParts = 6            // columns to choose from
-	maxBoxes = maxParts + 1 // a layout can have a place for pictures besides
+	idPart0  = 2100 // + the index of the column
+	maxBoxes = 7    // next to each other
 
 	timerSlideEdit = 5
 
@@ -67,7 +67,7 @@ func (sm *slideMode) slideProps() []prop {
 				sm.a.pickLayout(at)
 				sm.slideShown(sm.a.slide)
 			}},
-		{key: "columns", name: "Columns", help: "The number of columns of content. Fewer joins the last column to the one before it. A layout that is chosen has its own number.",
+		{key: "columns", name: "Columns", help: "The number of columns, of text and pictures. Another number picks a layout that has it. With fewer, the content of the others joins the last one.",
 			choices: sm.columnChoices, required: true},
 		{key: "transition", name: "Transition", help: "How the slide comes in when presenting. Default: the deck's.",
 			choices: list(deck.Transitions...)},
@@ -486,29 +486,51 @@ func (sm *slideMode) redrawPictures() {
 	}
 }
 
-// setColumns changes the number of columns. Removing one joins it to the
-// column before.
+// setColumns gives the slide a layout with n columns. Without one that is
+// for n parts nothing changes.
 func (sm *slideMode) setColumns(n int) {
-	if n < 1 || n > maxParts || n == deck.Columns(sm.boxes) || sm.loaded < 0 {
+	sm.commit()
+	if n < 1 || n == len(sm.boxes) || sm.loaded < 0 || !slices.Contains(sm.columnChoices(), fmt.Sprint(n)) {
 		return
 	}
-	sm.commit()
-	sm.setBoxes(deck.SetColumns(sm.current(), n), sm.focused())
+	i, th, focus := sm.loaded, sm.a.doc.Theme, sm.focused()
+	var boxes []deck.Box
+	for _, p := range deck.SetColumns(sm.current(), n) {
+		boxes = append(boxes, deck.Box{Text: p, Break: true})
+	}
+	sd := sm.read(boxes)
+	// The automatic layout, unless that is one with other columns.
+	sd.Meta.Layout = ""
+	if len(deck.Boxes(sd.Parts, render.LayoutSlots(th, sm.autoLayout(sd)), false)) != n {
+		sd.Meta.Layout = layoutWith(th, n)
+	}
+	sm.write(sd)
+	sm.load(i)
+	if focus >= 0 && len(sm.boxes) > 0 {
+		sm.lastFocus = sm.box(min(focus, len(sm.boxes)-1))
+	}
 }
 
-// columnChoices are the numbers of columns the slide can have. A layout
-// that the slide names has its own number, but a slide with more can get
-// fewer.
-func (sm *slideMode) columnChoices() []string {
-	now := deck.Columns(sm.boxes)
-	from, to := 1, maxParts
-	if sm.fixed && !sm.room.Body {
-		from = min(max(1, sm.room.Parts), now)
-		to = max(from, now)
+// layoutWith is the layout of the theme for n columns, "" when it has none.
+func layoutWith(th *theme.Theme, n int) string {
+	name := th.LayoutFor()
+	if n > 1 {
+		name = th.LayoutFor(theme.ForParts+"-"+fmt.Sprint(n), theme.ForParts)
 	}
+	if room := render.LayoutSlots(th, name); room.Pictures || room.Parts != n && !(n == 1 && room.Body && room.Parts == 0) {
+		return ""
+	}
+	return name
+}
+
+// columnChoices are the numbers of columns the theme has layouts for, and
+// the number the slide has.
+func (sm *slideMode) columnChoices() []string {
 	var out []string
-	for n := from; n <= to; n++ {
-		out = append(out, fmt.Sprint(n))
+	for n := 0; n <= maxBoxes; n++ {
+		if n == len(sm.boxes) || n > 0 && sm.a.doc != nil && layoutWith(sm.a.doc.Theme, n) != "" {
+			out = append(out, fmt.Sprint(n))
+		}
 	}
 	return out
 }
@@ -518,7 +540,7 @@ func (sm *slideMode) columnChoices() []string {
 func (sm *slideMode) showProps() {
 	m := sm.meta
 	values := map[string]string{
-		"layout": m.Layout, "columns": fmt.Sprint(deck.Columns(sm.boxes)), "transition": m.Transition,
+		"layout": m.Layout, "columns": fmt.Sprint(len(sm.boxes)), "transition": m.Transition,
 		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
 	}
 	defaults := map[string]string{"transition": "none", "build": "no", "numbering": "show",
@@ -602,7 +624,34 @@ func (sm *slideMode) read(boxes []deck.Box) *deck.SlideDoc {
 		m.Build = "yes"
 	}
 	sd.Meta = m
+	if m.Layout == "" && deck.TextHasPictures(boxes) {
+		sd.Meta.Layout = sm.layoutToKeep(sd)
+	}
 	return sd
+}
+
+// layoutToKeep is the layout to name on a slide with pictures in its text,
+// when the automatic one would move them to a place of their own. It is ""
+// when there is no need.
+func (sm *slideMode) layoutToKeep(sd *deck.SlideDoc) string {
+	d, i := sm.a.doc, sm.loaded
+	if render.LayoutSlots(d.Theme, sm.autoLayout(sd)) == sm.room {
+		return ""
+	}
+	if len(sm.sd.Parts) == 0 || len(deck.Columns(sm.boxes)) == 0 {
+		return d.Theme.LayoutFor() // it was a slide without content
+	}
+	name, _ := render.ChooseLayout(d.Deck, d.Theme, i)
+	return name
+}
+
+// autoLayout is the layout the slide would get by its content.
+func (sm *slideMode) autoLayout(sd *deck.SlideDoc) string {
+	d, i := sm.a.doc, sm.loaded
+	slides := slices.Clone(d.Deck.Slides)
+	slides[i] = deck.Parse("---\n---\n" + sd.Markdown()).Slides[0]
+	name, _ := render.ChooseLayout(&deck.Deck{Meta: d.Deck.Meta, Slides: slides}, d.Theme, i)
+	return name
 }
 
 // buildingLists counts the lists in parts that build (written with * or

@@ -641,7 +641,9 @@ paragraphs form one row, side by side:
   cannot set a size. In layouts with an `images` region (`image`,
   `image-right`, `image-left`) the pictures are taken out of the text and
   fill that region. In other layouts they stay in the flow of the text and
-  share the height that the text leaves free.
+  share the height that the text leaves free. To have both, make the picture
+  for the region the last [part](#parts), after a `***`: the pictures in the
+  text of the other parts then stay there.
 - **A picture inside text** (`see ![this](x.png) here`) is not a picture of
   the slide: only its alt text is shown.
 - Changes to a picture file show in the app when you switch back to it.

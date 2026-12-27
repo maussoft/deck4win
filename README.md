@@ -135,12 +135,15 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   own: the title, a rich text box for each column (with bold, italic,
   strikethrough, code, headings, bullets and numbering from the toolbar),
   and a plain text box for the speaker notes. The layout decides how many
-  columns there are: two for a comparison, none for only a title.
+  columns there are for text and for pictures: two for a comparison, none for
+  only a title. When a layout has fewer, the content of the others joins the
+  last one. Another number of Columns picks a layout that has that many.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
-  dropped on the window. In an empty column the picture fills the column; in a
-  column with text it goes in the text, on a line of its own. A picture from
-  another folder is copied next to the deck. Right-click a picture in a column
-  to replace or remove it, or to make it the background of the slide.
+  dropped on the window. In a text column the picture goes in the text, on a line of
+  its own. The layouts with a place for a picture, such as Image right, have a
+  picture column that shows it. A picture from another folder is copied next to
+  the deck. Right-click a picture column to replace or remove the picture, or
+  to make it the background of the slide.
 - **The property grid** on the right is a table of names and values, as in
   the Properties window of Visual Basic. Under Slide are the slide's layout,
   columns, transition, build, numbering, header, footer and background;

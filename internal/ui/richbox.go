@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -230,6 +231,26 @@ func (b *richBox) selection() charRange {
 	var cr charRange
 	b.send(emExGetSel, 0, uintptr(unsafe.Pointer(&cr)))
 	return cr
+}
+
+// leaveMarker moves the caret out of the text that stands for a picture (see
+// doc.Part), to the end of it.
+func (b *richBox) leaveMarker() {
+	text := (&Editor{hwnd: b.hwnd}).raw()
+	at := min(int(b.selection().Max), len(text))
+	start := at
+	for start > 0 && text[start-1] != ']' && text[start-1] != '\r' && text[start-1] != '[' {
+		start--
+	}
+	if start == 0 || text[start-1] != '[' || !strings.HasPrefix(syscall.UTF16ToString(text[start:]), "picture: ") {
+		return
+	}
+	for end := at; end < len(text) && text[end] != '\r'; end++ {
+		if text[end] == ']' {
+			b.setSelection(charRange{int32(end + 1), int32(end + 1)})
+			return
+		}
+	}
 }
 
 func (b *richBox) setSelection(cr charRange) {

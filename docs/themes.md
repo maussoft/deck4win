@@ -347,8 +347,10 @@ How a slide is divided, step by step:
    stays with the rest of the content.
 2. **Images.** When the layout has an `images` region, the pictures that
    stand on a paragraph of their own are taken out of the content and go
-   there, all of them, wherever they are on the slide. Otherwise they stay
-   where they are in the text.
+   there, all of them, wherever they are on the slide. Only when the last
+   part has nothing but pictures, or is empty, the pictures in the text of
+   other parts stay there. Without an `images` region all pictures stay where
+   they are in the text.
 3. **Parts.** The rest is divided into parts at the `***` breaks. When the
    layout has part regions up to `part N`, part N gets all parts from N on
    (so no content is lost when a slide has more parts than the layout has

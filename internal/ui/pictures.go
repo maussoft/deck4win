@@ -137,13 +137,16 @@ func (sm *slideMode) putPictures(at int, links []string) {
 	if at >= len(boxes) {
 		at = -1
 	}
-	boxes, in := deck.PlacePicture(boxes, at, markdown, sm.room)
+	boxes, in := deck.PlacePicture(boxes, at, markdown)
 	if in >= 0 {
 		sm.setBoxes(boxes, in)
 		return
 	}
 	// In the text, at the caret.
 	b := sm.parts[at]
+	if !sm.holdsPictures {
+		b.leaveMarker()
+	}
 	b.InsertRTF(sm.part.RTF(markdown))
 	sm.touched[at], sm.dirty = true, true
 	now := sm.current()
@@ -189,7 +192,7 @@ func (sm *slideMode) backgroundToPicture() {
 		return
 	}
 	link = strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29").Replace(filepath.ToSlash(link))
-	boxes, in := deck.PlacePicture(sm.current(), -1, pictureMarkdown([]string{link}), sm.room)
+	boxes, in := deck.PlacePicture(sm.current(), -1, pictureMarkdown([]string{link}))
 	sm.meta.Background = ""
 	sm.setBoxes(boxes, in)
 }

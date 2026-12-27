@@ -289,15 +289,7 @@ func (c *ctx) split(s *deck.Slide, index, count int, meta map[string]string) *co
 		}
 	}
 	if has["images"] {
-		var rest []deck.Block
-		for _, b := range blocks {
-			if im, ok := b.(*deck.Image); ok {
-				out.images = append(out.images, im)
-				continue
-			}
-			rest = append(rest, b)
-		}
-		blocks = rest
+		out.images, blocks = deck.PicturesApart(blocks)
 	}
 	out.parts = deck.Parts(blocks)
 	// Parts beyond the last part region join it.

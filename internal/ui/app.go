@@ -742,12 +742,26 @@ func (a *App) setTheme(name string) {
 
 // setLayouts names a layout for all selected slides.
 func (a *App) setLayouts(name string) {
+	// The picture of a layout with a place for it gets a column when the new
+	// layout has none.
+	parts := func(s *deck.SlideDoc, i int) []string {
+		from, _ := render.ChooseLayout(a.doc.Deck, a.doc.Theme, i)
+		old, room := render.LayoutSlots(a.doc.Theme, from), render.LayoutSlots(a.doc.Theme, name)
+		if name == "" || !old.Pictures || room.Pictures || room.Parts < 2 {
+			return s.Parts
+		}
+		return deck.Columns(deck.Boxes(s.Parts, old, true))
+	}
 	if len(a.sm.drawer.selected()) < 2 {
-		a.setLayout(name)
-		return
+		d := deck.ParseDocument(a.text)
+		if a.slide >= len(d.Slides) || slices.Equal(parts(d.Slides[a.slide], a.slide), d.Slides[a.slide].Parts) {
+			a.setLayout(name)
+			return
+		}
 	}
 	a.slideOp(func(d *deck.Document, sel []int) []int {
 		for _, i := range sel {
+			d.Slides[i].Parts = parts(d.Slides[i], i)
 			d.Slides[i].Meta.Layout = name
 		}
 		return sel

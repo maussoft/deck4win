@@ -8,10 +8,9 @@ import (
 )
 
 // The slide editor shows the content of a slide in boxes, next to each
-// other: a box has text, which may have pictures in it, or it is a picture.
-// How many boxes there are depends on the layout. A box is a part of the
-// slide, except when the layout has a place of its own for the pictures:
-// then the text and the pictures of a part have a box each.
+// other. The layout decides which: a box with text for each of its columns,
+// where pictures are part of the text, and a box with pictures when it has a
+// place of its own for them.
 
 // Slots is what a layout has room for.
 type Slots struct {
@@ -31,63 +30,119 @@ type Box struct {
 // Empty tells whether there is nothing in the box.
 func (b Box) Empty() bool { return strings.TrimSpace(b.Text) == "" }
 
-// Boxes divides the parts of a slide over boxes, and adds empty ones up to
-// what the layout has room for. With fixed the slide names its layout. If
-// not, the layout follows from the content, and there is always a box to
-// add some.
+// Boxes divides the parts of a slide over the boxes that the layout has room
+// for. Parts it has no room for join the last box, as they do on the slide.
+// With fixed the slide names its layout. If not, the layout follows from the
+// content, and there is always a box to add some.
 func Boxes(parts []string, room Slots, fixed bool) []Box {
-	if fixed {
-		// Empty parts that the layout has no room for are not shown.
-		for len(parts) > max(1, room.Parts) && strings.TrimSpace(parts[len(parts)-1]) == "" {
-			parts = parts[:len(parts)-1]
+	var pictures []string
+	pictureFirst := false
+	if room.Pictures {
+		own := picturesApart(parts)
+		var rest []string
+		for _, p := range parts {
+			texts, pics, first := splitPictures(p)
+			if own && texts != "" {
+				rest = append(rest, p)
+				continue
+			}
+			if pics != "" {
+				pictureFirst = pictureFirst || first && strings.TrimSpace(strings.Join(rest, "")) == ""
+				pictures = append(pictures, pics)
+				if texts == "" {
+					continue
+				}
+			}
+			rest = append(rest, texts)
 		}
+		parts = rest
 	}
+	parts = joinLast(parts, max(1, room.Parts))
 	var out []Box
 	if len(parts) > 1 || len(parts) == 1 && strings.TrimSpace(parts[0]) != "" {
 		for i, p := range parts {
-			bs := partBoxes(p, room.Pictures)
-			bs[0].Break = i > 0
-			out = append(out, bs...)
+			out = append(out, Box{Text: p, Break: i > 0})
 		}
 	}
-	for Columns(out) < room.Parts {
+	for len(out) < room.Parts {
 		out = append(out, Box{Break: len(out) > 0, Pad: true})
 	}
-	texts, pictures := 0, 0
-	for _, b := range out {
-		if b.Picture {
-			pictures++
-		} else {
-			texts++
-		}
-	}
-	if texts == 0 && room.Body && (len(out) == 0 || room.Pictures) {
-		out = append([]Box{{Pad: true}}, out...)
-	}
-	if pictures == 0 && room.Pictures {
-		out = append(out, Box{Picture: true, Pad: true})
-	}
-	if len(out) == 0 && !fixed {
+	if len(out) == 0 && (room.Body || !fixed) {
 		out = []Box{{Pad: true}}
+	}
+	if room.Pictures {
+		b := Box{Text: strings.Join(pictures, "\n\n"), Picture: true, Pad: len(pictures) == 0}
+		if pictureFirst && len(out) == 1 && !out[0].Empty() {
+			out = []Box{b, out[0]}
+		} else {
+			out = append(out, b)
+		}
 	}
 	return out
 }
 
-// partBoxes returns the box of a part, or with split one for its text and
-// one for its pictures, the one that comes first in the part first.
-func partBoxes(part string, split bool) []Box {
-	texts, pictures, pictureFirst := splitPictures(part)
-	switch {
-	case pictures == "":
-		return []Box{{Text: part}}
-	case texts == "":
-		return []Box{{Text: pictures, Picture: true}}
-	case !split:
-		return []Box{{Text: part}}
-	case pictureFirst:
-		return []Box{{Text: pictures, Picture: true}, {Text: texts}}
+// picturesApart tells whether the last of more parts is only pictures, or
+// empty. That part is then for the region of the layout for pictures, and
+// the pictures in the text of the other parts stay there. Otherwise all
+// pictures go to that region.
+func picturesApart(parts []string) bool {
+	if len(parts) < 2 {
+		return false
 	}
-	return []Box{{Text: texts}, {Text: pictures, Picture: true}}
+	texts, _, _ := splitPictures(parts[len(parts)-1])
+	return strings.TrimSpace(texts) == ""
+}
+
+// PicturesApart is the same for blocks: it returns the pictures for the
+// region and the other blocks.
+func PicturesApart(blocks []Block) (pictures []*Image, rest []Block) {
+	parts := Parts(blocks)
+	only := func(p []Block) bool {
+		for _, b := range p {
+			if _, ok := b.(*Image); !ok {
+				return false
+			}
+		}
+		return true
+	}
+	apart := len(parts) > 1 && only(parts[len(parts)-1])
+	if !apart {
+		for _, b := range blocks {
+			if im, ok := b.(*Image); ok {
+				pictures = append(pictures, im)
+			} else {
+				rest = append(rest, b)
+			}
+		}
+		return pictures, rest
+	}
+	n := 0
+	for i, p := range parts {
+		if only(p) && (len(p) > 0 || i == len(parts)-1) {
+			for _, b := range p {
+				pictures = append(pictures, b.(*Image))
+			}
+			continue
+		}
+		if n > 0 {
+			rest = append(rest, &Break{})
+		}
+		rest = append(rest, p...)
+		n++
+	}
+	return pictures, rest
+}
+
+// joinLast joins the parts after the first n to the last of those.
+func joinLast(parts []string, n int) []string {
+	if len(parts) <= n {
+		return parts
+	}
+	out := append([]string(nil), parts[:n]...)
+	for _, p := range parts[n:] {
+		out[n-1] = joinText(out[n-1], p)
+	}
+	return out
 }
 
 // splitPictures takes the paragraphs that are only pictures out of a part.
@@ -169,6 +224,22 @@ func PictureMarkdown(alt, link string) string {
 // JoinBoxes makes the parts of a slide of its boxes. Boxes that were only
 // there for the layout are left out when nothing is in or after them.
 func JoinBoxes(boxes []Box) []string {
+	// Next to text with pictures in it, the picture box is the last part.
+	var texts, pictures []Box
+	for _, b := range boxes {
+		if b.Picture {
+			pictures = append(pictures, b)
+		} else {
+			texts = append(texts, b)
+		}
+	}
+	if len(pictures) > 0 && TextHasPictures(texts) {
+		last := ""
+		for _, b := range pictures {
+			last = joinText(last, b.Text)
+		}
+		return append(JoinBoxes(texts), last)
+	}
 	n := len(boxes)
 	for n > 0 && boxes[n-1].Pad && boxes[n-1].Empty() {
 		n--
@@ -184,6 +255,18 @@ func JoinBoxes(boxes []Box) []string {
 	return parts
 }
 
+// TextHasPictures tells whether there are pictures in the text of boxes.
+func TextHasPictures(boxes []Box) bool {
+	for _, b := range boxes {
+		if !b.Picture {
+			if _, pictures, _ := splitPictures(b.Text); pictures != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func joinText(a, b string) string {
 	if strings.TrimSpace(a) == "" {
 		return b
@@ -194,95 +277,64 @@ func joinText(a, b string) string {
 	return a + "\n\n" + b
 }
 
-// Columns is the number of parts the boxes make.
-func Columns(boxes []Box) int {
-	if len(boxes) == 0 {
-		return 0
+// Columns makes a part of every box, without the empty ones at the end.
+func Columns(boxes []Box) []string {
+	var parts []string
+	for _, b := range boxes {
+		parts = append(parts, b.Text)
 	}
-	n := 1
-	for _, b := range boxes[1:] {
-		if b.Break {
-			n++
-		}
+	for len(parts) > 0 && strings.TrimSpace(parts[len(parts)-1]) == "" {
+		parts = parts[:len(parts)-1]
 	}
-	return n
+	return parts
 }
 
-// SetColumns adds empty columns, or joins the last ones to the column
-// before them.
-func SetColumns(boxes []Box, n int) []Box {
-	out := append([]Box(nil), boxes...)
-	for i := range out {
-		out[i].Pad = false
+// SetColumns makes n parts of what is in the boxes: the content of the
+// boxes after that joins the last one, and new parts are empty.
+func SetColumns(boxes []Box, n int) []string {
+	parts := joinLast(Columns(boxes), n)
+	for len(parts) < n {
+		parts = append(parts, "")
 	}
-	for Columns(out) < n {
-		out = append(out, Box{Break: len(out) > 0})
-	}
-	for n >= 1 && Columns(out) > n {
-		i := len(out) - 1
-		for !out[i].Break {
-			i--
-		}
-		out[i].Break = false
-		if out[i].Empty() || out[i-1].Empty() || !out[i].Picture && !out[i-1].Picture {
-			b := out[i-1]
-			if b.Empty() {
-				b = out[i]
-			} else {
-				b.Text = joinText(b.Text, out[i].Text)
-			}
-			b.Break = out[i-1].Break
-			out[i-1] = b
-			out = append(out[:i], out[i+1:]...)
-		}
-	}
-	return out
+	return parts
 }
 
-// PlacePicture puts pictures, as Markdown, in a box: in the box at if that
-// is a picture or is empty, else in one that is empty, first one that is for
-// a picture. at is -1 when no box is chosen. It returns the box they are in,
-// or -1 when they belong in the text of the box at, which has text.
-func PlacePicture(boxes []Box, at int, markdown string, room Slots) ([]Box, int) {
+// PlacePicture puts pictures, as Markdown, in a box: in the box at when that
+// is for pictures. at is -1 when no box is chosen: then it is an empty box
+// for pictures, or else the end of the last text. It returns the box they
+// are in, or -1 when they belong in the text of the box at: a text box
+// stays one.
+func PlacePicture(boxes []Box, at int, markdown string) ([]Box, int) {
 	out := append([]Box(nil), boxes...)
-	put := func(i int) ([]Box, int) {
-		out[i].Text, out[i].Picture, out[i].Pad = markdown, true, false
-		return out, i
+	if at >= 0 && !out[at].Picture {
+		return out, -1
 	}
-	if at >= 0 && out[at].Picture {
-		return put(at)
+	if at >= 0 {
+		out[at].Text, out[at].Pad = markdown, false
+		return out, at
 	}
 	for i, b := range out {
 		if b.Picture && b.Empty() {
-			return put(i)
+			out[i].Text, out[i].Pad = markdown, false
+			return out, i
 		}
 	}
-	if at >= 0 && out[at].Empty() {
-		return put(at)
+	if len(out) == 0 {
+		return []Box{{Text: markdown}}, 0
 	}
-	if at >= 0 {
-		return out, -1
-	}
+	at = len(out) - 1
 	for i, b := range out {
-		if b.Empty() {
-			return put(i)
+		if !b.Picture {
+			at = i
 		}
 	}
-	out = append(out, Box{Break: room.Parts > 0 && len(out) > 0})
-	return put(len(out) - 1)
+	out[at].Text, out[at].Pad = joinText(out[at].Text, markdown), false
+	return out, at
 }
 
-// RemovePicture empties a picture box. It becomes a box for text when it is
-// a column of its own.
+// RemovePicture empties a picture box.
 func RemovePicture(boxes []Box, i int) []Box {
 	out := append([]Box(nil), boxes...)
-	alone := (i == 0 || out[i].Break) && (i == len(out)-1 || out[i+1].Break)
-	if alone {
-		out[i] = Box{Break: out[i].Break}
-		return out
-	}
-	if i+1 < len(out) && out[i].Break {
-		out[i+1].Break = true
-	}
-	return append(out[:i], out[i+1:]...)
+	out[i].Text, out[i].Pad = "", true
+	return out
 }
