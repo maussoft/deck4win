@@ -289,7 +289,7 @@ func (c *ctx) split(s *deck.Slide, index, count int, meta map[string]string) *co
 		}
 	}
 	if has["images"] {
-		out.images, blocks = deck.PicturesApart(blocks)
+		out.images, blocks = deck.LayoutPictures(blocks, maxImages(c.L))
 	}
 	out.parts = deck.Parts(blocks)
 	// Parts beyond the last part region join it.

@@ -16,8 +16,10 @@ func TestLayoutSlots(t *testing.T) {
 		"comparison":           {Parts: 2},
 		"content-with-caption": {Parts: 2},
 		"three-content":        {Parts: 3},
-		"image":                {Body: true, Pictures: true},
-		"picture-with-caption": {Body: true, Pictures: true},
+		"image":                {Body: true, Pictures: true, Max: 1},
+		"image-left":           {Body: true, Pictures: true, Max: 1, PicturesLeft: true},
+		"image-right":          {Body: true, Pictures: true, Max: 1},
+		"picture-with-caption": {Body: true, Pictures: true, Max: 1},
 	} {
 		if got := LayoutSlots(th, name); got != want {
 			t.Errorf("%s: %+v, want %+v", name, got, want)

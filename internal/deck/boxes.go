@@ -14,17 +14,20 @@ import (
 
 // Slots is what a layout has room for.
 type Slots struct {
-	Parts    int  // the number of part regions
-	Body     bool // a region for all parts together
-	Pictures bool // a region for the pictures
+	Parts        int  // the number of part regions
+	Body         bool // a region for all parts together
+	Pictures     bool // a region for the pictures
+	Max          int  // the most pictures in that region
+	PicturesLeft bool // that region is left of the text
 }
 
 // Box is a box of the slide editor.
 type Box struct {
 	Text    string // Markdown
-	Picture bool   // only pictures, or room for one
+	Picture bool   // for the pictures of the layout, not for text
 	Break   bool   // it starts a new part
 	Pad     bool   // it is there because the layout has room for it
+	first   bool   // the pictures of the layout are before the text
 }
 
 // Empty tells whether there is nothing in the box.
@@ -36,19 +39,17 @@ func (b Box) Empty() bool { return strings.TrimSpace(b.Text) == "" }
 // content, and there is always a box to add some.
 func Boxes(parts []string, room Slots, fixed bool) []Box {
 	var pictures []string
-	pictureFirst := false
+	before := false
 	if room.Pictures {
-		own := picturesApart(parts)
+		// The first pictures of the slide are those of the layout.
+		left := room.Max
 		var rest []string
 		for _, p := range parts {
-			texts, pics, first := splitPictures(p)
-			if own && texts != "" {
-				rest = append(rest, p)
-				continue
-			}
-			if pics != "" {
-				pictureFirst = pictureFirst || first && strings.TrimSpace(strings.Join(rest, "")) == ""
+			texts, pics, n, first := splitPictures(p, left)
+			if n > 0 {
+				before = before || first && strings.TrimSpace(strings.Join(rest, "")) == ""
 				pictures = append(pictures, pics)
+				left -= n
 				if texts == "" {
 					continue
 				}
@@ -71,9 +72,9 @@ func Boxes(parts []string, room Slots, fixed bool) []Box {
 		out = []Box{{Pad: true}}
 	}
 	if room.Pictures {
-		b := Box{Text: strings.Join(pictures, "\n\n"), Picture: true, Pad: len(pictures) == 0}
-		if pictureFirst && len(out) == 1 && !out[0].Empty() {
-			out = []Box{b, out[0]}
+		b := Box{Text: strings.Join(pictures, "\n\n"), Picture: true, Pad: len(pictures) == 0, first: before}
+		if room.PicturesLeft {
+			out = append([]Box{b}, out...)
 		} else {
 			out = append(out, b)
 		}
@@ -81,54 +82,16 @@ func Boxes(parts []string, room Slots, fixed bool) []Box {
 	return out
 }
 
-// picturesApart tells whether the last of more parts is only pictures, or
-// empty. That part is then for the region of the layout for pictures, and
-// the pictures in the text of the other parts stay there. Otherwise all
-// pictures go to that region.
-func picturesApart(parts []string) bool {
-	if len(parts) < 2 {
-		return false
-	}
-	texts, _, _ := splitPictures(parts[len(parts)-1])
-	return strings.TrimSpace(texts) == ""
-}
-
-// PicturesApart is the same for blocks: it returns the pictures for the
-// region and the other blocks.
-func PicturesApart(blocks []Block) (pictures []*Image, rest []Block) {
-	parts := Parts(blocks)
-	only := func(p []Block) bool {
-		for _, b := range p {
-			if _, ok := b.(*Image); !ok {
-				return false
-			}
-		}
-		return true
-	}
-	apart := len(parts) > 1 && only(parts[len(parts)-1])
-	if !apart {
-		for _, b := range blocks {
-			if im, ok := b.(*Image); ok {
-				pictures = append(pictures, im)
-			} else {
-				rest = append(rest, b)
-			}
-		}
-		return pictures, rest
-	}
-	n := 0
-	for i, p := range parts {
-		if only(p) && (len(p) > 0 || i == len(parts)-1) {
-			for _, b := range p {
-				pictures = append(pictures, b.(*Image))
-			}
+// LayoutPictures takes the first pictures out of blocks, at most n: those
+// are for the region of the layout for pictures. The others stay in the
+// text.
+func LayoutPictures(blocks []Block, n int) (pictures []*Image, rest []Block) {
+	for _, b := range blocks {
+		if im, ok := b.(*Image); ok && len(pictures) < n {
+			pictures = append(pictures, im)
 			continue
 		}
-		if n > 0 {
-			rest = append(rest, &Break{})
-		}
-		rest = append(rest, p...)
-		n++
+		rest = append(rest, b)
 	}
 	return pictures, rest
 }
@@ -145,16 +108,24 @@ func joinLast(parts []string, n int) []string {
 	return out
 }
 
-// splitPictures takes the paragraphs that are only pictures out of a part.
-func splitPictures(part string) (texts, pictures string, pictureFirst bool) {
+// splitPictures takes the first most pictures out of a part, of those that
+// are a paragraph of their own. It returns how many, and whether they were
+// before the text.
+func splitPictures(part string, most int) (texts, pictures string, n int, first bool) {
 	src := []byte(part)
 	lines := strings.Split(part, "\n")
-	isPicture := make([]bool, len(lines))
 	r := &reader{src: src, slide: &Slide{}}
 	root := md.Parser().Parse(text.NewReader(src))
+	write := func(imgs []Block) string {
+		var b []string
+		for _, im := range imgs {
+			b = append(b, PictureMarkdown(im.(*Image).Alt, im.(*Image).Src))
+		}
+		return strings.Join(b, " ")
+	}
 	var found []string
-	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
-		p, ok := n.(*ast.Paragraph)
+	for c := root.FirstChild(); c != nil && n < most; c = c.NextSibling() {
+		p, ok := c.(*ast.Paragraph)
 		if !ok || p.Lines().Len() == 0 {
 			continue
 		}
@@ -164,35 +135,27 @@ func splitPictures(part string) (texts, pictures string, pictureFirst bool) {
 		}
 		from := strings.Count(part[:p.Lines().At(0).Start], "\n")
 		to := from + p.Lines().Len()
-		own := strings.Join(lines[from:to], "\n")
-		if len(pictureLinks(own)) != len(imgs) {
-			// ![alt][name], with the link somewhere else in the part.
-			var b []string
-			for _, im := range imgs {
-				b = append(b, PictureMarkdown(im.(*Image).Alt, im.(*Image).Src))
-			}
-			own = strings.Join(b, " ")
+		own, stay := strings.Join(lines[from:to], "\n"), ""
+		if take := most - n; take < len(imgs) {
+			own, stay = write(imgs[:take]), write(imgs[take:])
+			imgs = imgs[:take]
+		} else if len(pictureLinks(own)) != len(imgs) {
+			own = write(imgs) // ![alt][name], with the link somewhere else
 		}
+		if n == 0 {
+			first = strings.TrimSpace(strings.Join(lines[:from], "")) == ""
+		}
+		n += len(imgs)
 		found = append(found, own)
 		for i := from; i < to; i++ {
-			isPicture[i] = true
+			lines[i] = "" // the paragraphs around it stay apart
 		}
+		lines[from] = stay
 	}
-	if len(found) == 0 {
-		return part, "", false
+	if n == 0 {
+		return part, "", 0, false
 	}
-	var rest []string
-	seen := false
-	for i, l := range lines {
-		if isPicture[i] {
-			pictureFirst = pictureFirst || !seen
-			rest = append(rest, "") // the paragraphs around it stay apart
-			continue
-		}
-		seen = seen || strings.TrimSpace(l) != ""
-		rest = append(rest, l)
-	}
-	return strings.Join(trimBlank(rest), "\n"), strings.Join(found, "\n\n"), pictureFirst
+	return strings.Join(trimBlank(lines), "\n"), strings.Join(found, "\n\n"), n, first
 }
 
 func pictureLinks(s string) []*Image {
@@ -224,21 +187,24 @@ func PictureMarkdown(alt, link string) string {
 // JoinBoxes makes the parts of a slide of its boxes. Boxes that were only
 // there for the layout are left out when nothing is in or after them.
 func JoinBoxes(boxes []Box) []string {
-	// Next to text with pictures in it, the picture box is the last part.
-	var texts, pictures []Box
+	var texts []Box
+	pictures, before := "", false
 	for _, b := range boxes {
 		if b.Picture {
-			pictures = append(pictures, b)
+			pictures, before = joinText(pictures, b.Text), before || b.first
 		} else {
 			texts = append(texts, b)
 		}
 	}
-	if len(pictures) > 0 && TextHasPictures(texts) {
-		last := ""
-		for _, b := range pictures {
-			last = joinText(last, b.Text)
+	if len(texts) < len(boxes) {
+		// The pictures of the layout go before those in the text.
+		parts := JoinBoxes(texts)
+		if before || TextHasPictures(texts) {
+			parts[0] = joinText(pictures, parts[0])
+		} else {
+			parts[len(parts)-1] = joinText(parts[len(parts)-1], pictures)
 		}
-		return append(JoinBoxes(texts), last)
+		return parts
 	}
 	n := len(boxes)
 	for n > 0 && boxes[n-1].Pad && boxes[n-1].Empty() {
@@ -259,7 +225,7 @@ func JoinBoxes(boxes []Box) []string {
 func TextHasPictures(boxes []Box) bool {
 	for _, b := range boxes {
 		if !b.Picture {
-			if _, pictures, _ := splitPictures(b.Text); pictures != "" {
+			if _, _, n, _ := splitPictures(b.Text, 1); n > 0 {
 				return true
 			}
 		}
@@ -299,36 +265,41 @@ func SetColumns(boxes []Box, n int) []string {
 	return parts
 }
 
-// PlacePicture puts pictures, as Markdown, in a box: in the box at when that
-// is for pictures. at is -1 when no box is chosen: then it is an empty box
-// for pictures, or else the end of the last text. It returns the box they
-// are in, or -1 when they belong in the text of the box at: a text box
-// stays one.
-func PlacePicture(boxes []Box, at int, markdown string) ([]Box, int) {
+// PlacePictures puts pictures, as Markdown, in the picture box at, instead
+// of what it has. at is -1 when no box is chosen: then they go to the
+// picture box when that is empty. Pictures there is no room for go to the end
+// of the last text. It returns the box they are in, or -1 when they belong in
+// the text of the box at.
+func PlacePictures(boxes []Box, at int, pictures []string, room Slots) ([]Box, int) {
 	out := append([]Box(nil), boxes...)
 	if at >= 0 && !out[at].Picture {
 		return out, -1
 	}
-	if at >= 0 {
-		out[at].Text, out[at].Pad = markdown, false
-		return out, at
-	}
-	for i, b := range out {
-		if b.Picture && b.Empty() {
-			out[i].Text, out[i].Pad = markdown, false
-			return out, i
-		}
-	}
-	if len(out) == 0 {
-		return []Box{{Text: markdown}}, 0
-	}
-	at = len(out) - 1
+	lastText := -1
 	for i, b := range out {
 		if !b.Picture {
+			lastText = i
+		} else if at < 0 && b.Empty() {
 			at = i
 		}
 	}
-	out[at].Text, out[at].Pad = joinText(out[at].Text, markdown), false
+	if at >= 0 {
+		n := min(len(pictures), max(1, room.Max))
+		out[at].Text, out[at].Pad = strings.Join(pictures[:n], " "), false
+		pictures = pictures[n:]
+	}
+	if len(pictures) == 0 {
+		return out, at
+	}
+	if lastText < 0 {
+		out = append(out, Box{})
+		lastText = len(out) - 1
+	}
+	out[lastText].Text = joinText(out[lastText].Text, strings.Join(pictures, " "))
+	out[lastText].Pad = false
+	if at < 0 {
+		at = lastText
+	}
 	return out, at
 }
 

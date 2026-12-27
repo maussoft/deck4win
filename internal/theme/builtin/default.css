@@ -155,6 +155,7 @@ img { margin-bottom: 0.6em; }
    (PowerPoint: Picture with Caption). */
 @layout picture-with-caption extends title-and-content {
   group: "PowerPoint";
+  max-images: 1;
   .title { left: 64px; top: 64px; width: 380px; height: 176px; }
   .body { left: 64px; top: 264px; width: 380px; height: 388px; font-size: 24px; color: var(--muted); }
   .images { content: images; left: 508px; top: 0; width: 772px; height: 720px; object-fit: cover; gap: 0; }
@@ -168,6 +169,7 @@ img { margin-bottom: 0.6em; }
 @layout image {
   group: "Marp";
   for: images;
+  max-images: 1;
   .footer { display: none; }
   .page { display: none; }
   .header { display: none; }
@@ -181,6 +183,7 @@ img { margin-bottom: 0.6em; }
    ![bg left]). */
 @layout image-left extends title-and-content {
   group: "Marp";
+  max-images: 1;
   .title { left: 704px; width: 512px; }
   .body { left: 704px; width: 512px; }
   .images { content: images; left: 0; top: 0; width: 640px; height: 720px; object-fit: cover; gap: 0; }
@@ -192,6 +195,7 @@ img { margin-bottom: 0.6em; }
 @layout image-right extends title-and-content {
   group: "Marp";
   for: images-and-text;
+  max-images: 1;
   .title { width: 512px; }
   .body { width: 512px; }
   .images { content: images; left: 640px; top: 0; width: 640px; height: 720px; object-fit: cover; gap: 0; }

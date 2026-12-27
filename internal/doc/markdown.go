@@ -25,10 +25,16 @@ import (
 // strikethrough, task lists and bare links). Pictures are read from files
 // relative to baseDir, or from data: URLs.
 func ReadMarkdown(src []byte, baseDir string) *Document {
+	return readMarkdown(src, baseDir, false)
+}
+
+// readMarkdown is ReadMarkdown; with keep, a picture that cannot be read is
+// in the document, without its content.
+func readMarkdown(src []byte, baseDir string, keep bool) *Document {
 	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough,
 		extension.TaskList, extension.Linkify))
 	root := md.Parser().Parse(text.NewReader(src))
-	m := &mdReader{src: src, base: baseDir, doc: &Document{}}
+	m := &mdReader{src: src, base: baseDir, doc: &Document{}, keep: keep}
 	m.blocks(root, mdContext{})
 	if len(m.doc.Blocks) == 0 {
 		m.doc.Blocks = []Block{&Paragraph{}}
@@ -38,6 +44,7 @@ func ReadMarkdown(src []byte, baseDir string) *Document {
 }
 
 type mdReader struct {
+	keep bool // pictures that cannot be read
 	src  []byte
 	base string
 	doc  *Document
@@ -299,7 +306,11 @@ func (m *mdReader) inlines(n ast.Node, base Run) []Run {
 				r.Link = url
 				runs = append(runs, r)
 			case *ast.Image:
-				if img := m.image(string(v.Destination)); img != nil {
+				img := m.image(string(v.Destination))
+				if img == nil && m.keep {
+					img = &Image{Src: string(v.Destination)}
+				}
+				if img != nil {
 					img.Alt = plainText(v, m.src)
 					runs = append(runs, Run{Image: img, Link: st.Link})
 				} else {

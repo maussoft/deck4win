@@ -1,6 +1,11 @@
 package doc
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,18 +60,43 @@ func TestPartInlinePictures(t *testing.T) {
 	name := "100% (new).jpg"
 	os.WriteFile(filepath.Join(dir, name), jpg, 0o644)
 	link := "![A view](" + PictureLink(name) + ")"
-	for _, markers := range []bool{false, true} {
-		p := &Part{Dir: dir, Markers: markers}
-		rtf := p.RTF("before " + link + " after\n\n" + link + "\n\n- item")
-		if markers == strings.Contains(string(rtf), `\pict`) {
-			t.Errorf("markers %v: a picture in the text: %v", markers, !markers)
-		}
-		md, err := p.Markdown(rtf)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := "before\n\n" + link + "\n\nafter\n\n" + link + "\n\n- item"; md != want {
-			t.Errorf("markers %v: got\n%s\nwant\n%s", markers, md, want)
-		}
+	// A second picture of the same size, and one that is not there.
+	os.WriteFile(filepath.Join(dir, "same.jpg"), append(jpg, 0), 0o644)
+	const other, gone = "![Other](same.jpg)", "![Gone](https://example.com/gone.png)"
+	p := &Part{Dir: dir}
+	md, err := p.Markdown(p.RTF("before " + link + " after\n\n" + other + "\n\n- item\n\n" + gone))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "before\n\n" + link + "\n\nafter\n\n" + other + "\n\n- item\n\n" + gone; md != want {
+		t.Errorf("got\n%s\nwant\n%s", md, want)
+	}
+	files, _ := os.ReadDir(dir)
+	if len(files) != 2 {
+		t.Errorf("pictures were saved again: %v", files)
+	}
+}
+
+// Another picture of the size of one in the text is saved, and does not turn
+// into that one.
+func TestPartOtherPicture(t *testing.T) {
+	write := func(dir string, c color.Color) {
+		img := image.NewRGBA(image.Rect(0, 0, 60, 40))
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		var b bytes.Buffer
+		png.Encode(&b, img)
+		os.WriteFile(filepath.Join(dir, "p.png"), b.Bytes(), 0o644)
+	}
+	mine, other := t.TempDir(), t.TempDir()
+	write(mine, color.RGBA{200, 0, 0, 255})
+	write(other, color.RGBA{0, 0, 200, 255})
+	p := &Part{Dir: mine}
+	p.RTF("![P](p.png)")
+	md, err := p.Markdown((&Part{Dir: other}).RTF("![P](p.png)"))
+	if err != nil || md == "" || strings.Contains(md, "(p.png)") {
+		t.Errorf("%v, got %q", err, md)
+	}
+	if files, _ := os.ReadDir(mine); len(files) != 2 {
+		t.Errorf("not saved: %v", files)
 	}
 }

@@ -199,6 +199,7 @@ other tools need fewer changes; use one of the three.
 | `width`, `height`  | The size of a slide in px (or pt). Default 1280 by 720. Everything is drawn in these units.  |
 | `background` ...   | The background of every slide: see [Backgrounds](#backgrounds).                               |
 | text properties    | The defaults for all text: see [Text properties](#text-properties).                          |
+| `max-images`       | In a `@layout`: how many pictures go to its `images` region, 1 by default. The next ones stay in the text. |
 | `for`              | In a `@layout`: the slides that get the layout when they name none, see [Which slides get a layout](#which-slides-get-a-layout). |
 | `group`            | In a `@layout`: the heading the layout is under in the Layout menu, such as `"Reports"`. It is not inherited with `extends`. Layouts without a group are under the name of the theme. |
 | `transition`       | How slides come in when presenting: `none`, `fade`, `push`, `wipe` or `zoom`, with an optional duration (`fade 0.6s`). In a `@layout`, for the slides of that layout. A deck can override it, see [Animations](decks.md#animations). |
@@ -347,10 +348,9 @@ How a slide is divided, step by step:
    stays with the rest of the content.
 2. **Images.** When the layout has an `images` region, the pictures that
    stand on a paragraph of their own are taken out of the content and go
-   there, all of them, wherever they are on the slide. Only when the last
-   part has nothing but pictures, or is empty, the pictures in the text of
-   other parts stay there. Without an `images` region all pictures stay where
-   they are in the text.
+   there, up to `max-images` of the layout (1 when it has none): the first
+   ones on the slide. The others, and all of them when there is no `images`
+   region, stay where they are in the text.
 3. **Parts.** The rest is divided into parts at the `***` breaks. When the
    layout has part regions up to `part N`, part N gets all parts from N on
    (so no content is lost when a slide has more parts than the layout has
@@ -1133,7 +1133,7 @@ Every property deck4win reads, and where:
 | `margin`, `margin-top`, `margin-bottom` |             |        | ✓       |
 | `background`, `background-color`| ✓                   | ✓      | ✓ (colour only) |
 | `background-image`, `background-size` | ✓             | ✓      |         |
-| `for`, `group`                  | `@layout` only      |        |         |
+| `for`, `group`, `max-images`    | `@layout` only      |        |         |
 | `transition`                    | ✓                   |        |         |
 | `border-radius`                 |                     | ✓      | ✓       |
 | `border-left`, `border-bottom`, `-color` |            |        | ✓       |

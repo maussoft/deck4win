@@ -139,9 +139,10 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   only a title. When a layout has fewer, the content of the others joins the
   last one. Another number of Columns picks a layout that has that many.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
-  dropped on the window. In a text column the picture goes in the text, on a line of
-  its own. The layouts with a place for a picture, such as Image right, have a
-  picture column that shows it. A picture from another folder is copied next to
+  dropped on the window. In a text column the picture goes in the text at the caret,
+  on a line of its own, and there can be any number. The layouts with a place
+  for a picture, such as Image right, have a picture column for one: another
+  picture there replaces it. It is the first picture of the slide. A picture from another folder is copied next to
   the deck. Right-click a picture column to replace or remove the picture, or
   to make it the background of the slide.
 - **The property grid** on the right is a table of names and values, as in

@@ -97,22 +97,20 @@ type slideMode struct {
 	a  *App
 	on bool
 
-	drawer   *drawer
-	props    *propGrid
-	title    win.HWND
-	notes    win.HWND
-	parts    []*richBox     // the boxes next to each other, as text
-	pictures []*pictureBox  // and as pictures: one of the two shows
-	boxes    []deck.Box     // what is in them, as loaded or written
-	touched  [maxBoxes]bool // changed since then
-	typed    [maxBoxes]bool // changed since the box was filled
-	// holdsPictures tells whether a text box gives back the pictures in it,
-	// which not every version of the control does.
-	holdsPictures bool
-	room          deck.Slots // what the layout has room for
-	fixed         bool       // the slide names its layout
-	lastFocus     win.HWND
-	notesLabel    win.RECT
+	drawer     *drawer
+	props      *propGrid
+	title      win.HWND
+	notes      win.HWND
+	parts      []*richBox     // the boxes next to each other, as text
+	pictures   []*pictureBox  // and as pictures: one of the two shows
+	boxes      []deck.Box     // what is in them, as loaded or written
+	touched    [maxBoxes]bool // changed since then
+	typed      [maxBoxes]bool // changed since the box was filled
+	partDir    string         // the folder the pictures in part are of
+	room       deck.Slots     // what the layout has room for
+	fixed      bool           // the slide names its layout
+	lastFocus  win.HWND
+	notesLabel win.RECT
 
 	loaded  int    // the slide in the boxes, -1 for none
 	source  string // its text in the file, as loaded or written
@@ -153,7 +151,6 @@ func (sm *slideMode) create() {
 		sm.parts = append(sm.parts, b)
 		procDragAcceptFiles.Call(uintptr(sm.pictures[i].Hwnd()), 1)
 	}
-	sm.holdsPictures = sm.parts[0].holdsPictures()
 }
 
 // events wires the notifications of the boxes; the main window's events
@@ -294,6 +291,9 @@ func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
 		return 0
 	}
 	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
+	if co.WM(msg) == co.WM_PAINT && inWine && sm.part != nil {
+		sm.parts[id].drawPictures(sm.part.Small)
+	}
 	return r
 }
 
@@ -408,7 +408,11 @@ func (sm *slideMode) load(i int) {
 	sm.filling = true
 	defer func() { sm.filling = false }()
 	sm.loaded, sm.sd, sm.source, sm.dirty = i, docs.Slides[i], sm.slideText(i), false
-	sm.part = &doc.Part{Dir: a.dir(), Embed: a.path == "", Markers: !sm.holdsPictures}
+	if sm.part == nil || sm.partDir != a.dir() {
+		// It is kept, to know a picture that is copied to another slide.
+		sm.part, sm.partDir = &doc.Part{}, a.dir()
+	}
+	sm.part.Dir, sm.part.Embed = a.dir(), a.path == ""
 	sd := sm.sd
 	sm.meta = sd.Meta
 	// The title box is plain text: it shows the title as it reads.
@@ -690,9 +694,20 @@ func (sm *slideMode) commit() {
 		return
 	}
 	sm.boxes, sm.touched = boxes, [maxBoxes]bool{}
-	if room, fixed := sm.roomOf(i); room != sm.room || fixed != sm.fixed {
-		sm.reload()
+	room, fixed := sm.roomOf(i)
+	if room != sm.room || fixed != sm.fixed || pictureOf(deck.Boxes(sm.sd.Parts, room, fixed)) != pictureOf(boxes) {
+		sm.reload() // the first picture in the text can be the one of the layout now
 	}
+}
+
+// pictureOf is what is in the picture box.
+func pictureOf(boxes []deck.Box) string {
+	for _, b := range boxes {
+		if b.Picture {
+			return b.Text
+		}
+	}
+	return ""
 }
 
 // reload fills the boxes again, for another layout, and keeps the caret.

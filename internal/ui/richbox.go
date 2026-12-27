@@ -9,10 +9,6 @@ package ui
 
 import (
 	"bytes"
-	"encoding/base64"
-	"image"
-	"image/png"
-	"strings"
 	"syscall"
 	"unsafe"
 
@@ -122,6 +118,7 @@ func newRichBox(parent win.HWND, id int) *richBox {
 	b.send(emSetTextMode, tmRichText|tmMultiLevelUndo|tmMultiCodepage, 0)
 	b.send(emExLimitText, 0, 0x7FFFFFFE)
 	b.send(emSetUndoLimit, 100, 0)
+	b.send(emSetOleCallback, 0, uintptr(unsafe.Pointer(richOle)))
 	b.send(emSetEventMask, 0, enmChange|enmSelChange)
 	return b
 }
@@ -197,30 +194,6 @@ func (b *richBox) SetRTF(rtf []byte) {
 	b.send(emEmptyUndoBuffer, 0, 0)
 }
 
-// holdsPictures puts a picture in the empty box and looks if it is given
-// back the same, so that its link is known again.
-func (b *richBox) holdsPictures() bool {
-	var dot bytes.Buffer
-	png.Encode(&dot, image.NewGray(image.Rect(0, 0, 2, 2)))
-	p := &doc.Part{}
-	b.SetRTF(p.RTF("![](data:image/png;base64," + base64.StdEncoding.EncodeToString(dot.Bytes()) + ")"))
-	d, err := doc.ReadRTF(b.RTF())
-	b.SetRTF(p.RTF(""))
-	if err != nil {
-		return false
-	}
-	for _, bl := range d.Blocks {
-		if para, ok := bl.(*doc.Paragraph); ok {
-			for _, r := range para.Runs {
-				if r.Image != nil && bytes.Equal(r.Image.Data, dot.Bytes()) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
 // InsertRTF replaces the selection.
 func (b *richBox) InsertRTF(rtf []byte) {
 	b.stream(emStreamIn, sfRTF|sffSelection, &streamBuf{data: rtf}, streamInCb)
@@ -231,26 +204,6 @@ func (b *richBox) selection() charRange {
 	var cr charRange
 	b.send(emExGetSel, 0, uintptr(unsafe.Pointer(&cr)))
 	return cr
-}
-
-// leaveMarker moves the caret out of the text that stands for a picture (see
-// doc.Part), to the end of it.
-func (b *richBox) leaveMarker() {
-	text := (&Editor{hwnd: b.hwnd}).raw()
-	at := min(int(b.selection().Max), len(text))
-	start := at
-	for start > 0 && text[start-1] != ']' && text[start-1] != '\r' && text[start-1] != '[' {
-		start--
-	}
-	if start == 0 || text[start-1] != '[' || !strings.HasPrefix(syscall.UTF16ToString(text[start:]), "picture: ") {
-		return
-	}
-	for end := at; end < len(text) && text[end] != '\r'; end++ {
-		if text[end] == ']' {
-			b.setSelection(charRange{int32(end + 1), int32(end + 1)})
-			return
-		}
-	}
 }
 
 func (b *richBox) setSelection(cr charRange) {

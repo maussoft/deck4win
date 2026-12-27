@@ -1,47 +1,115 @@
 package doc
 
 import (
+	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
+	"image"
+	"image/color"
+	"image/draw"
 	"path/filepath"
 	"strings"
+
+	xdraw "golang.org/x/image/draw"
 )
 
-// Part converts a column of a slide between Markdown and RTF. Pictures go
-// into the RTF as pictures; when the RTF comes back, a picture that was in
-// the Markdown gets its link back, and a new one is saved in the folder of
-// the deck (or embedded, when the deck has no folder yet).
+// Part converts a text column of a slide between Markdown and RTF. A picture
+// goes into the RTF small, as a metafile: every text box takes that, but none
+// keeps the file or its name. So every picture gets a size in pixels of its
+// own, by which it is known when the RTF comes back. Another picture, that was
+// pasted with text, is saved in the folder of the deck (or embedded, when the
+// deck has no folder yet).
 type Part struct {
 	Dir   string
 	Embed bool // the deck has no file yet: new pictures are embedded
-	// Markers shows a picture in the text as [picture: name.png], for a
-	// text box that cannot hold pictures.
-	Markers bool
-	srcs    map[[32]byte]source
-	marked  map[string]source // by marker
+	sizes map[image.Point]source
+	known map[source]*Image // small, as in the RTF
+	small map[image.Point]*image.RGBA
 }
 
-// source is where a picture came from. The text box does not keep the
-// description of a picture.
-type source struct{ link, alt string }
+// source is where a picture came from, with its description.
+type source struct {
+	link, alt string
+	sum       [32]byte // of the content of the file
+}
+
+// The largest size of a picture in the text box, in pixels.
+const thumbW, thumbH = 240, 135
 
 // RTF reads Markdown and writes it as an RTF document.
 func (p *Part) RTF(markdown string) []byte {
-	d := ReadMarkdown([]byte(markdown), p.Dir)
-	if p.srcs == nil {
-		p.srcs = map[[32]byte]source{}
-		p.marked = map[string]source{}
+	d := readMarkdown([]byte(markdown), p.Dir, true)
+	if p.sizes == nil {
+		p.sizes = map[image.Point]source{}
+		p.known = map[source]*Image{}
+		p.small = map[image.Point]*image.RGBA{}
 	}
 	walkRuns(d.Blocks, func(r *Run) {
-		if r.Image != nil && r.Image.Src != "" {
-			src := source{r.Image.Src, r.Image.Alt}
-			p.srcs[sha256.Sum256(r.Image.Data)] = src
-			if p.Markers {
-				r.Text, r.Image = p.marker(src), nil
-			}
+		if r.Image != nil {
+			r.Image = p.shrink(r.Image)
 		}
 	})
 	return WriteRTF(d)
+}
+
+// shrink makes the picture for the text box; it is grey when there is no
+// picture to show.
+func (p *Part) shrink(im *Image) *Image {
+	src := source{im.Src, im.Alt, sha256.Sum256(im.Data)}
+	if have := p.known[src]; have != nil {
+		return have
+	}
+	full, _, err := image.Decode(bytes.NewReader(im.Data))
+	if err != nil {
+		full = image.NewUniform(color.Gray{0xD0})
+	}
+	w, h := thumbW/2, thumbH/2
+	if err == nil {
+		b := full.Bounds()
+		s := min(1, thumbW/float64(b.Dx()), thumbH/float64(b.Dy()))
+		w, h = max(8, int(float64(b.Dx())*s)), max(8, int(float64(b.Dy())*s))
+	}
+	for {
+		if _, used := p.sizes[image.Pt(w, h)]; !used {
+			break
+		}
+		w++
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	if err != nil {
+		draw.Draw(dst, dst.Bounds(), full, image.Point{}, draw.Src)
+	} else {
+		xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), full, full.Bounds(), xdraw.Over, nil)
+	}
+	out := &Image{Data: wmf(dst), Format: "wmf", Width: float64(w) * 0.75, Height: float64(h) * 0.75, Src: im.Src, Alt: im.Alt}
+	p.sizes[image.Pt(w, h)] = src
+	p.known[src] = out
+	p.small[image.Pt(w, h)] = dst
+	return out
+}
+
+// Small returns the picture of w by h pixels in the text box, or nil.
+func (p *Part) Small(w, h int) *image.RGBA { return p.small[image.Pt(w, h)] }
+
+// same tells whether a picture that came back is the one of its size, and
+// not another one that was pasted. The text box may have drawn it again, so
+// the colours can be a little off.
+func same(a, b image.Image) bool {
+	r := a.Bounds()
+	if r.Size() != b.Bounds().Size() {
+		return false
+	}
+	d, o := 0, b.Bounds().Min.Sub(r.Min)
+	for y := r.Min.Y; y < r.Max.Y; y++ {
+		for x := r.Min.X; x < r.Max.X; x++ {
+			r1, g1, b1, _ := a.At(x, y).RGBA()
+			r2, g2, b2, _ := b.At(x+o.X, y+o.Y).RGBA()
+			for _, v := range []int{int(r1) - int(r2), int(g1) - int(g2), int(b1) - int(b2)} {
+				d += max(v, -v) >> 8
+			}
+		}
+	}
+	return d <= 8*3*r.Dx()*r.Dy()
 }
 
 // Markdown reads an RTF document and writes it as Markdown.
@@ -54,16 +122,13 @@ func (p *Part) Markdown(rtf []byte) (string, error) {
 	if p.Dir != "" && !p.Embed {
 		saveNew = FileImageSaver(filepath.Join(p.Dir, "picture.md"))
 	}
-	d.Blocks = p.unmark(d.Blocks)
 	save := func(img *Image) (string, error) {
-		if img.Data == nil {
-			return img.Src, nil // it was a marker
-		}
-		if src, ok := p.srcs[sha256.Sum256(img.Data)]; ok {
-			if img.Alt == "" {
+		if got, _, err := image.Decode(bytes.NewReader(img.Data)); err == nil {
+			size := got.Bounds().Size()
+			if src, ok := p.sizes[size]; ok && same(got, p.small[size]) {
 				img.Alt = src.alt
+				return src.link, nil
 			}
-			return src.link, nil
 		}
 		return saveNew(img)
 	}
@@ -129,61 +194,4 @@ func ownParagraphs(blocks []Block) []Block {
 		flush()
 	}
 	return out
-}
-
-// marker is the text that stands for a picture.
-func (p *Part) marker(src source) string {
-	name := src.link
-	if strings.HasPrefix(name, "data:") {
-		sum := sha256.Sum256([]byte(name))
-		name = "embedded " + hex.EncodeToString(sum[:4])
-	}
-	m := "[picture: " + name + "]"
-	p.marked[m] = src
-	return m
-}
-
-// unmark puts the pictures back where their markers are.
-func (p *Part) unmark(blocks []Block) []Block {
-	if len(p.marked) == 0 {
-		return blocks
-	}
-	for _, b := range blocks {
-		switch v := b.(type) {
-		case *Paragraph:
-			var runs []Run
-			for _, r := range v.Runs {
-				for r.Image == nil {
-					at, marker := -1, ""
-					for m := range p.marked {
-						if i := strings.Index(r.Text, m); i >= 0 && (at < 0 || i < at) {
-							at, marker = i, m
-						}
-					}
-					if at < 0 {
-						break
-					}
-					if at > 0 {
-						before := r
-						before.Text = r.Text[:at]
-						runs = append(runs, before)
-					}
-					src := p.marked[marker]
-					runs = append(runs, Run{Link: r.Link, Image: &Image{Src: src.link, Alt: src.alt}})
-					r.Text = r.Text[at+len(marker):]
-				}
-				if r.Image != nil || r.Text != "" {
-					runs = append(runs, r)
-				}
-			}
-			v.Runs = runs
-		case *Table:
-			for _, row := range v.Rows {
-				for _, c := range row.Cells {
-					p.unmark(c.Blocks)
-				}
-			}
-		}
-	}
-	return blocks
 }

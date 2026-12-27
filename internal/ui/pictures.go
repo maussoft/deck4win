@@ -90,12 +90,12 @@ func (a *App) choosePicture() (string, bool) {
 	return strings.Join(links, ""), len(links) == 1
 }
 
-func pictureMarkdown(links []string) string {
+func pictureMarkdown(links []string) []string {
 	var out []string
 	for _, l := range links {
 		out = append(out, deck.PictureMarkdown(altOf(l), l))
 	}
-	return strings.Join(out, " ")
+	return out
 }
 
 // altOf makes a description of the name of a picture.
@@ -132,33 +132,30 @@ func (sm *slideMode) dropPictures(at int, paths []string) {
 
 func (sm *slideMode) putPictures(at int, links []string) {
 	sm.commit()
-	markdown := pictureMarkdown(links)
+	pictures := pictureMarkdown(links)
 	boxes := sm.current()
 	if at >= len(boxes) {
 		at = -1
 	}
-	boxes, in := deck.PlacePicture(boxes, at, markdown)
+	boxes, in := deck.PlacePictures(boxes, at, pictures, sm.room)
 	if in >= 0 {
 		sm.setBoxes(boxes, in)
 		return
 	}
 	// In the text, at the caret.
-	b := sm.parts[at]
-	if !sm.holdsPictures {
-		b.leaveMarker()
-	}
-	b.InsertRTF(sm.part.RTF(markdown))
-	sm.touched[at], sm.dirty = true, true
+	markdown := strings.Join(pictures, " ")
+	sm.parts[at].InsertRTF(sm.part.RTF(markdown))
+	sm.touched[at], sm.typed[at], sm.dirty = true, true, true
 	now := sm.current()
 	for _, l := range links {
 		if !strings.Contains(now[at].Text, "]("+l+")") {
-			// The text box cannot have it there: it goes below the text.
-			sm.touched[at] = false
+			// The text box did not take it: it goes below the text.
 			boxes[at].Text += "\n\n" + markdown
 			sm.setBoxes(boxes, at)
 			return
 		}
 	}
+	sm.lastFocus = sm.box(at)
 	sm.commit()
 	sm.focus()
 }
@@ -192,7 +189,7 @@ func (sm *slideMode) backgroundToPicture() {
 		return
 	}
 	link = strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29").Replace(filepath.ToSlash(link))
-	boxes, in := deck.PlacePicture(sm.current(), -1, pictureMarkdown([]string{link}))
+	boxes, in := deck.PlacePictures(sm.current(), -1, pictureMarkdown([]string{link}), sm.room)
 	sm.meta.Background = ""
 	sm.setBoxes(boxes, in)
 }

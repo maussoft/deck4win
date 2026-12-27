@@ -11,7 +11,8 @@ var (
 	roomNone    = Slots{}
 	roomBody    = Slots{Body: true}
 	roomTwo     = Slots{Parts: 2}
-	roomPicture = Slots{Body: true, Pictures: true}
+	roomPicture = Slots{Body: true, Pictures: true, Max: 1}
+	roomLeft    = Slots{Body: true, Pictures: true, Max: 1, PicturesLeft: true}
 )
 
 // kinds writes boxes short: t for text, p for a picture, capitals when
@@ -58,12 +59,12 @@ func TestBoxes(t *testing.T) {
 		"in a sentence":            {[]string{"see " + pic}, roomPicture, true, "Tp"},
 		"picture only":             {[]string{pic}, roomBody, true, "T"},
 		"picture layout":           {[]string{"text\n\n" + pic}, roomPicture, true, "TP"},
-		"picture layout, reversed": {[]string{pic + "\n\ntext"}, roomPicture, true, "PT"},
+		"picture layout, reversed": {[]string{pic + "\n\ntext"}, roomPicture, true, "TP"},
+		"picture on the left":      {[]string{"text\n\n" + pic}, roomLeft, true, "PT"},
 		"picture layout, empty":    {[]string{""}, roomPicture, true, "tp"},
 		"picture layout, picture":  {[]string{pic}, roomPicture, true, "tP"},
 		"picture layout, parts":    {[]string{"text", pic}, roomPicture, true, "TP"},
 		"inline and apart":         {[]string{"a\n\n" + pic, pic}, roomPicture, true, "TP"},
-		"inline, no picture apart": {[]string{"a\n\n" + pic, ""}, roomPicture, true, "Tp"},
 		"one body":                 {[]string{"a", "b"}, roomBody, true, "T"},
 		"one body, picture":        {[]string{"a", pic}, roomBody, true, "T"},
 		"pictures of all parts":    {[]string{"a\n\n" + pic, "b\n\n" + pic}, roomPicture, true, "TP"},
@@ -85,20 +86,17 @@ func TestBoxes(t *testing.T) {
 }
 
 func TestSplitPictures(t *testing.T) {
-	texts, pics, first := splitPictures("one\n\n![A](a.png)\n![B](b.png)\n\ntwo\n\n```\n![C](c.png)\n```\n\n![D][d]\n\n[d]: d.png")
-	if texts != "one\n\n\n\n\ntwo\n\n```\n![C](c.png)\n```\n\n\n\n[d]: d.png" || first {
-		t.Errorf("text %q, %v", texts, first)
+	const part = "one\n\n![A](a.png)\n![B](b.png)\n\ntwo\n\n```\n![C](c.png)\n```\n\n![D][d]\n\n[d]: d.png"
+	texts, pics, n, first := splitPictures(part, 9)
+	if texts != "one\n\n\n\n\ntwo\n\n```\n![C](c.png)\n```\n\n\n\n[d]: d.png" || first || n != 3 {
+		t.Errorf("text %q, %d, %v", texts, n, first)
 	}
 	if pics != "![A](a.png)\n![B](b.png)\n\n![D](d.png)" {
 		t.Errorf("pictures %q", pics)
 	}
-	b := Box{Text: pics, Picture: true}
-	var srcs []string
-	for _, im := range b.Pictures() {
-		srcs = append(srcs, im.Src)
-	}
-	if !reflect.DeepEqual(srcs, []string{"a.png", "b.png", "d.png"}) {
-		t.Errorf("%q", srcs)
+	texts, pics, n, _ = splitPictures(part, 1)
+	if n != 1 || pics != "![A](a.png)" || !strings.HasPrefix(texts, "one\n\n![B](b.png)\n\n\ntwo") {
+		t.Errorf("one: %d, %q, %q", n, pics, texts)
 	}
 }
 
@@ -128,26 +126,27 @@ func TestSetColumns(t *testing.T) {
 	}
 }
 
-// Pictures in the text of a layout with a place for pictures stay in the
-// text when the slide is written and read again.
-func TestPicturesApart(t *testing.T) {
-	const a, b = "![A](a.png)", "![B](b.png)"
-	for _, picture := range []string{"", b} {
-		boxes := []Box{{Text: "one\n\n" + a + "\n\ntwo"}, {Text: picture, Picture: true}}
-		parts := JoinBoxes(boxes)
-		got := Boxes(parts, roomPicture, true)
-		if len(got) != 2 || got[0].Text != boxes[0].Text || got[1].Text != picture || !got[1].Picture {
-			t.Errorf("%q became %+v", parts, got)
+// The first picture is the one of the layout, the others are in the text,
+// also when the slide is written and read again.
+func TestLayoutPictures(t *testing.T) {
+	const a, b, c = "![A](a.png)", "![B](b.png)", "![C](c.png)"
+	for _, room := range []Slots{roomPicture, roomLeft} {
+		boxes := Boxes([]string{"one\n\n" + a + "\n\ntwo\n\n" + b + "\n\n" + c}, room, true)
+		for range 2 {
+			text, picture := boxes[0], boxes[1]
+			if room.PicturesLeft {
+				text, picture = picture, text
+			}
+			if picture.Text != a || strings.Contains(text.Text, a) || !strings.Contains(text.Text, b) || !strings.Contains(text.Text, c) {
+				t.Fatalf("%+v", boxes)
+			}
+			parts := JoinBoxes(boxes)
+			pics, rest := LayoutPictures(Parse("# T\n\n---\n\n" + strings.Join(parts, "\n\n***\n\n")).Slides[1].Blocks, 1)
+			if len(pics) != 1 || pics[0].Src != "a.png" || len(rest) != 4 {
+				t.Fatalf("%q: %d pictures, %d other blocks", parts, len(pics), len(rest))
+			}
+			boxes = Boxes(parts, room, true)
 		}
-		s := Parse("# T\n\n---\n\n" + strings.Join(parts, "\n\n***\n\n")).Slides[1]
-		pics, rest := PicturesApart(s.Blocks)
-		if want := len(picture) > 0; (len(pics) == 1) != want || len(rest) != 3 {
-			t.Errorf("%q: %d pictures, %d other blocks", parts, len(pics), len(rest))
-		}
-	}
-	pics, rest := PicturesApart(Parse("# T\n\n---\n\none\n\n" + a + "\n\ntwo").Slides[1].Blocks)
-	if len(pics) != 1 || len(rest) != 2 {
-		t.Errorf("one part: %d pictures, %d other blocks", len(pics), len(rest))
 	}
 }
 
@@ -157,19 +156,21 @@ func TestPlaceAndRemovePicture(t *testing.T) {
 		parts []string
 		room  Slots
 		at    int
+		add   []string
 		want  []string
 		in    int
 	}{
-		"empty text":          {[]string{"a"}, roomTwo, 1, []string{"a"}, -1},
-		"text":                {[]string{"a"}, roomTwo, 0, []string{"a"}, -1},
-		"text next to a slot": {[]string{"a"}, roomPicture, 0, []string{"a"}, -1},
-		"slot":                {[]string{"a"}, roomPicture, 1, []string{"a\n\n" + pic}, 1},
-		"replace":             {[]string{"a\n\n" + old}, roomPicture, 1, []string{"a\n\n" + pic}, 1},
-		"nowhere, slot":       {[]string{"a"}, roomPicture, -1, []string{"a\n\n" + pic}, 1},
-		"nowhere, text":       {[]string{"a", "b"}, roomTwo, -1, []string{"a", "b\n\n" + pic}, 1},
-		"no boxes":            {[]string{""}, roomNone, -1, []string{pic}, 0},
+		"empty text":     {[]string{"a"}, roomTwo, 1, []string{pic}, []string{"a"}, -1},
+		"text":           {[]string{"a"}, roomPicture, 0, []string{pic}, []string{"a"}, -1},
+		"picture":        {[]string{"a"}, roomPicture, 1, []string{pic}, []string{"a\n\n" + pic}, 1},
+		"replace":        {[]string{"a\n\n" + old}, roomPicture, 1, []string{pic}, []string{"a\n\n" + pic}, 1},
+		"more than room": {[]string{"a"}, roomPicture, 1, []string{pic, old}, []string{pic + "\n\na\n\n" + old}, 1},
+		"nowhere, empty": {[]string{"a"}, roomPicture, -1, []string{pic}, []string{"a\n\n" + pic}, 1},
+		"nowhere, full":  {[]string{"a\n\n" + old}, roomPicture, -1, []string{pic}, []string{old + "\n\na\n\n" + pic}, 0},
+		"nowhere, text":  {[]string{"a", "b"}, roomTwo, -1, []string{pic}, []string{"a", "b\n\n" + pic}, 1},
+		"no boxes":       {[]string{""}, roomNone, -1, []string{pic}, []string{pic}, 0},
 	} {
-		got, in := PlacePicture(Boxes(c.parts, c.room, true), c.at, pic)
+		got, in := PlacePictures(Boxes(c.parts, c.room, true), c.at, c.add, c.room)
 		if !reflect.DeepEqual(JoinBoxes(got), c.want) || in != c.in {
 			t.Errorf("%s: %q in %d, want %q in %d", name, JoinBoxes(got), in, c.want, c.in)
 		}

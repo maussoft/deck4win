@@ -1,6 +1,7 @@
 package render
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,7 @@ import (
 func LayoutSlots(th *theme.Theme, name string) deck.Slots {
 	var s deck.Slots
 	L := th.Resolve(name)
+	picturesAt, textAt := 0.0, math.Inf(1)
 	for _, reg := range L.Regions {
 		kind := strings.ToLower(strings.TrimSpace(L.Value(reg.Decls, "content")))
 		if m := partContent.FindStringSubmatch(kind); m != nil {
@@ -19,9 +21,31 @@ func LayoutSlots(th *theme.Theme, name string) deck.Slots {
 			s.Parts = max(s.Parts, n)
 		}
 		s.Body = s.Body || kind == "body"
-		s.Pictures = s.Pictures || kind == "images"
+		if kind == "images" {
+			s.Pictures, s.Max = true, maxImages(L)
+			picturesAt = leftOf(L, reg)
+		} else if kind == "body" || s.Parts > 0 {
+			textAt = min(textAt, leftOf(L, reg))
+		}
 	}
+	// A picture that covers the slide is not beside the text.
+	s.PicturesLeft = s.Pictures && picturesAt < textAt && textAt >= 300
 	return s
+}
+
+// leftOf is where a region starts, in pixels.
+func leftOf(L *theme.Layout, reg *theme.Region) float64 {
+	x, _ := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(L.Value(reg.Decls, "left")), "px"), 64)
+	return x
+}
+
+// maxImages is the most pictures a layout has in its region for them
+// (max-images: 2). The first ones of the slide go there.
+func maxImages(L *theme.Layout) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(L.Value(L.Slide, "max-images"))); err == nil && n > 0 {
+		return n
+	}
+	return 1
 }
 
 // PictureRow is a page of w by h with pictures of a deck next to each
