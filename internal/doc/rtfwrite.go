@@ -333,12 +333,6 @@ func (w *rtfWriter) run(b *bytes.Buffer, r *Run) {
 
 // image writes a picture group with the size in twips.
 func (w *rtfWriter) image(b *bytes.Buffer, img *Image) {
-	if img.Format == "wmf" {
-		// The size of a metafile is in hundredths of a millimetre.
-		mm := func(pt float64) int { return int(pt*2540/72 + 0.5) }
-		fmt.Fprintf(b, "{\\pict\\wmetafile8\\picw%d\\pich%d\\picwgoal%d\\pichgoal%d\r\n%x}", mm(img.Width), mm(img.Height), twips(img.Width), twips(img.Height), img.Data)
-		return
-	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(img.Data))
 	if err != nil {
 		return

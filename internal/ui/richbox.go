@@ -9,6 +9,7 @@ package ui
 
 import (
 	"bytes"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -118,7 +119,6 @@ func newRichBox(parent win.HWND, id int) *richBox {
 	b.send(emSetTextMode, tmRichText|tmMultiLevelUndo|tmMultiCodepage, 0)
 	b.send(emExLimitText, 0, 0x7FFFFFFE)
 	b.send(emSetUndoLimit, 100, 0)
-	b.send(emSetOleCallback, 0, uintptr(unsafe.Pointer(richOle)))
 	b.send(emSetEventMask, 0, enmChange|enmSelChange)
 	return b
 }
@@ -194,16 +194,46 @@ func (b *richBox) SetRTF(rtf []byte) {
 	b.send(emEmptyUndoBuffer, 0, 0)
 }
 
-// InsertRTF replaces the selection.
-func (b *richBox) InsertRTF(rtf []byte) {
-	b.stream(emStreamIn, sfRTF|sffSelection, &streamBuf{data: rtf}, streamInCb)
+// InsertLines puts lines at the caret, instead of the selection, on
+// paragraphs of their own.
+func (b *richBox) InsertLines(lines []string) {
+	b.leaveMarker()
+	text := (&Editor{hwnd: b.hwnd}).raw()
+	cr := b.selection()
+	s := strings.Join(lines, "\r")
+	if at := int(cr.Min); at > 0 && at <= len(text) && text[at-1] != '\r' {
+		s = "\r" + s
+	}
+	if at := int(cr.Max); at < len(text) && text[at] != '\r' {
+		s += "\r"
+	}
+	b.send(emReplaceSel, 1, uintptr(unsafe.Pointer(utf16Ptr(s))))
 }
 
-// selection returns the selected characters.
 func (b *richBox) selection() charRange {
 	var cr charRange
 	b.send(emExGetSel, 0, uintptr(unsafe.Pointer(&cr)))
 	return cr
+}
+
+// leaveMarker moves the caret out of the text that stands for a picture (see
+// doc.Part), to the end of it.
+func (b *richBox) leaveMarker() {
+	text := (&Editor{hwnd: b.hwnd}).raw()
+	at := min(int(b.selection().Max), len(text))
+	start := at
+	for start > 0 && text[start-1] != ']' && text[start-1] != '\r' && text[start-1] != '[' {
+		start--
+	}
+	if start == 0 || text[start-1] != '[' || !strings.HasPrefix(syscall.UTF16ToString(text[start:]), "picture: ") {
+		return
+	}
+	for end := at; end < len(text) && text[end] != '\r'; end++ {
+		if text[end] == ']' {
+			b.setSelection(charRange{int32(end + 1), int32(end + 1)})
+			return
+		}
+	}
 }
 
 func (b *richBox) setSelection(cr charRange) {

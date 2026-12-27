@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/maussoft/deck4win/internal/deck"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -28,13 +29,13 @@ func ReadMarkdown(src []byte, baseDir string) *Document {
 	return readMarkdown(src, baseDir, false)
 }
 
-// readMarkdown is ReadMarkdown; with keep, a picture that cannot be read is
-// in the document, without its content.
-func readMarkdown(src []byte, baseDir string, keep bool) *Document {
+// readMarkdown is ReadMarkdown; with links it does not read the pictures, and
+// keeps only their links.
+func readMarkdown(src []byte, baseDir string, links bool) *Document {
 	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough,
 		extension.TaskList, extension.Linkify))
 	root := md.Parser().Parse(text.NewReader(src))
-	m := &mdReader{src: src, base: baseDir, doc: &Document{}, keep: keep}
+	m := &mdReader{src: src, base: baseDir, doc: &Document{}, links: links}
 	m.blocks(root, mdContext{})
 	if len(m.doc.Blocks) == 0 {
 		m.doc.Blocks = []Block{&Paragraph{}}
@@ -44,10 +45,10 @@ func readMarkdown(src []byte, baseDir string, keep bool) *Document {
 }
 
 type mdReader struct {
-	keep bool // pictures that cannot be read
-	src  []byte
-	base string
-	doc  *Document
+	links bool // of the pictures, without their content
+	src   []byte
+	base  string
+	doc   *Document
 }
 
 type mdContext struct {
@@ -306,9 +307,11 @@ func (m *mdReader) inlines(n ast.Node, base Run) []Run {
 				r.Link = url
 				runs = append(runs, r)
 			case *ast.Image:
-				img := m.image(string(v.Destination))
-				if img == nil && m.keep {
-					img = &Image{Src: string(v.Destination)}
+				var img *Image
+				if m.links {
+					img = &Image{Src: string(v.Destination), Lines: deck.PictureLines(string(v.Title))}
+				} else {
+					img = m.image(string(v.Destination))
 				}
 				if img != nil {
 					img.Alt = plainText(v, m.src)
@@ -446,21 +449,12 @@ func (m *mdReader) image(dest string) *Image {
 		data = d
 	}
 	img, err := LoadImage(data)
-	if err != nil && ConvertImage != nil {
-		if png := ConvertImage(data); png != nil {
-			img, err = LoadImage(png)
-		}
-	}
 	if err != nil {
 		return nil
 	}
 	img.Src = dest
 	return img
 }
-
-// ConvertImage, when set, turns a picture LoadImage cannot read (such as
-// an SVG) into a PNG, or returns nil.
-var ConvertImage func(data []byte) []byte
 
 // ---- writing ----
 
@@ -800,7 +794,7 @@ func (w *mdWriter) inline(runs []Run, inTable bool) string {
 				}
 				continue
 			}
-			img := "![" + escapeInline(s.img.Alt) + "](" + url + ")"
+			img := "![" + escapeInline(s.img.Alt) + "](" + url + deck.PictureTitle(s.img.Lines) + ")"
 			if s.st.link != "" {
 				img = "[" + img + "](" + linkURL(s.st.link) + ")"
 			}

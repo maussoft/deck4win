@@ -637,13 +637,16 @@ paragraphs form one row, side by side:
   with its alt text, and a warning.
 - **The alt text** (between the brackets) is shown in that grey box, so it
   is worth writing.
-- **Size:** a picture is never larger than its region allows; the deck
-  cannot set a size. In layouts with an `images` region (`image`,
+- **Size:** a picture is never larger than its region allows. In layouts with an `images` region (`image`,
   `image-right`, `image-left`) the first picture of the slide is taken out
-  of the text and fills that region. In other layouts they stay in the flow of the text and
-  share the height that the text leaves free. So do the
-  second and next pictures in a layout with an `images` region. A theme can
-  let more pictures in the region with `max-images`.
+  of the text and fills that region; a theme can let more pictures in it with
+  `max-images`. The other pictures, and all of them in other layouts, stay in
+  the flow of the text and share the height that the text leaves free.
+- **Height:** a picture in the flow of the text can have a height in lines
+  of that text, as its title: `![Sales](chart.svg "5 lines")`. The width
+  follows, and a row that gets too wide is made smaller. Pictures in the same
+  row without a height get that of the highest one. Any other title is
+  ignored, and so is the height of a picture in an `images` region.
 - **A picture inside text** (`see ![this](x.png) here`) is not a picture of
   the slide: only its alt text is shown.
 - Changes to a picture file show in the app when you switch back to it.
@@ -653,11 +656,11 @@ paragraphs form one row, side by side:
 The strict line between content and look is the point of deck4win, so a
 deck has no way to:
 
-- set a colour, a font, a size or a position;
+- set a colour, a font, a text size or a position;
 - add a class or a style to a slide or an element;
 - give a slide a background picture (a theme layout can: see
   [Backgrounds](themes.md#backgrounds));
-- size a picture;
+- size a picture, other than by its [height in lines](#pictures) of text;
 - use HTML: HTML blocks and inline HTML are left out (comments are notes).
 
 What a deck can do instead: choose the theme (`theme:`), pass values to it

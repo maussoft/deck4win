@@ -135,7 +135,7 @@ func (r *reader) imagesOnly(n ast.Node) []Block {
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		switch v := c.(type) {
 		case *ast.Image:
-			imgs = append(imgs, &Image{Src: string(v.Destination), Alt: plain(v, r.src)})
+			imgs = append(imgs, &Image{Src: string(v.Destination), Alt: plain(v, r.src), Lines: PictureLines(string(v.Title))})
 		case *ast.Text:
 			if strings.TrimSpace(string(v.Segment.Value(r.src))) != "" {
 				return nil

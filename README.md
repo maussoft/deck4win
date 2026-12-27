@@ -137,13 +137,15 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   and a plain text box for the speaker notes. The layout decides how many
   columns there are for text and for pictures: two for a comparison, none for
   only a title. When a layout has fewer, the content of the others joins the
-  last one. Another number of Columns picks a layout that has that many.
+  last one.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
-  dropped on the window. In a text column the picture goes in the text at the caret,
-  on a line of its own, and there can be any number. The layouts with a place
-  for a picture, such as Image right, have a picture column for one: another
-  picture there replaces it. It is the first picture of the slide. A picture from another folder is copied next to
-  the deck. Right-click a picture column to replace or remove the picture, or
+  dropped on the window. In a text column the picture is a line in the text:
+  `[picture: chart.svg, height: auto]`. Change `auto` to a number of lines,
+  such as `5 lines`, to set its height; `auto` is the room that the text
+  leaves. There can be any number of them. The layouts with a place for a
+  picture, such as Image right, have a picture column for one: another
+  picture there replaces it. It is the first picture of the slide. A picture
+  from another folder is copied next to the deck. Right-click a picture column to replace or remove the picture, or
   to make it the background of the slide.
 - **The property grid** on the right is a table of names and values, as in
   the Properties window of Visual Basic. Under Slide are the slide's layout,
@@ -151,7 +153,7 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   under Deck the defaults for every slide. An empty value is the default,
   shown dimmed. Click a value (or press Enter or F2) to change it, Delete to
   empty it. Background has a menu to choose a picture, or to move the
-  background to a column.
+  background to a column. Columns only shows what the layout has.
 
 The deck stays Markdown: every change is written into the file as the
 slide's meta and content, so saving and exporting see it at once. Lists

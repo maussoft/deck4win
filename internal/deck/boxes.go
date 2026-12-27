@@ -1,6 +1,8 @@
 package deck
 
 import (
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -119,7 +121,8 @@ func splitPictures(part string, most int) (texts, pictures string, n int, first 
 	write := func(imgs []Block) string {
 		var b []string
 		for _, im := range imgs {
-			b = append(b, PictureMarkdown(im.(*Image).Alt, im.(*Image).Src))
+			im := im.(*Image)
+			b = append(b, "!["+EscapeText(im.Alt)+"]("+im.Src+PictureTitle(im.Lines)+")")
 		}
 		return strings.Join(b, " ")
 	}
@@ -182,6 +185,44 @@ func (b Box) Pictures() []*Image {
 // escaped already.
 func PictureMarkdown(alt, link string) string {
 	return "![" + EscapeText(alt) + "](" + link + ")"
+}
+
+var pictureLines = regexp.MustCompile(`^\s*(\d+(?:[.,]\d+)?)\s*(?:lines?)?\s*$`)
+
+// ParseLines reads the height of a picture, such as "5 lines" or "5". It is
+// 0 when s is not one.
+func ParseLines(s string) float64 {
+	m := pictureLines.FindStringSubmatch(s)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
+	return min(n, 99)
+}
+
+// FormatLines writes the height of a picture.
+func FormatLines(n float64) string {
+	if n == 1 {
+		return "1 line"
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64) + " lines"
+}
+
+// PictureLines is the height in the title of a picture in the Markdown:
+// ![A chart](chart.svg "5 lines"). Any other title has no meaning.
+func PictureLines(title string) float64 {
+	if !strings.Contains(title, "line") {
+		return 0
+	}
+	return ParseLines(title)
+}
+
+// PictureTitle writes the height as a title, with a space before it.
+func PictureTitle(lines float64) string {
+	if lines <= 0 {
+		return ""
+	}
+	return ` "` + FormatLines(lines) + `"`
 }
 
 // JoinBoxes makes the parts of a slide of its boxes. Boxes that were only
@@ -251,16 +292,6 @@ func Columns(boxes []Box) []string {
 	}
 	for len(parts) > 0 && strings.TrimSpace(parts[len(parts)-1]) == "" {
 		parts = parts[:len(parts)-1]
-	}
-	return parts
-}
-
-// SetColumns makes n parts of what is in the boxes: the content of the
-// boxes after that joins the last one, and new parts are empty.
-func SetColumns(boxes []Box, n int) []string {
-	parts := joinLast(Columns(boxes), n)
-	for len(parts) < n {
-		parts = append(parts, "")
 	}
 	return parts
 }

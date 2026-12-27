@@ -90,7 +90,10 @@ type (
 	// Image is a picture on a paragraph of its own: content, which the
 	// layout places. Pictures inside text are left out (their alt text is
 	// shown instead).
-	Image struct{ Src, Alt string }
+	Image struct {
+		Src, Alt string
+		Lines    float64 // the height in lines of text, 0 for what is free
+	}
 	// Break is a thematic break (*** or ___): it divides a slide into
 	// parts, which a layout can place side by side.
 	Break struct{}

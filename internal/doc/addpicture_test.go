@@ -1,11 +1,6 @@
 package doc
 
 import (
-	"bytes"
-	"image"
-	"image/color"
-	"image/draw"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,43 +55,35 @@ func TestPartInlinePictures(t *testing.T) {
 	name := "100% (new).jpg"
 	os.WriteFile(filepath.Join(dir, name), jpg, 0o644)
 	link := "![A view](" + PictureLink(name) + ")"
-	// A second picture of the same size, and one that is not there.
-	os.WriteFile(filepath.Join(dir, "same.jpg"), append(jpg, 0), 0o644)
-	const other, gone = "![Other](same.jpg)", "![Gone](https://example.com/gone.png)"
+	const chart, gone = "![Chart](chart.svg \"5 lines\")", "![Gone](https://example.com/a,b.png \"1.5 lines\")"
 	p := &Part{Dir: dir}
-	md, err := p.Markdown(p.RTF("before " + link + " after\n\n" + other + "\n\n- item\n\n" + gone))
-	if err != nil {
-		t.Fatal(err)
+	src := link + "\n\n" + chart + "\n\n- item\n\n" + gone
+	if md, err := p.Markdown(p.RTF(src)); err != nil || md != src {
+		t.Errorf("%v, got\n%s\nwant\n%s", err, md, src)
 	}
-	if want := "before\n\n" + link + "\n\nafter\n\n" + other + "\n\n- item\n\n" + gone; md != want {
-		t.Errorf("got\n%s\nwant\n%s", md, want)
+	if got := p.Markers(link + " " + chart); len(got) != 2 || got[0] != "[picture: "+name+", height: auto]" || got[1] != "[picture: chart.svg, height: 5 lines]" {
+		t.Errorf("markers %q", got)
 	}
-	files, _ := os.ReadDir(dir)
-	if len(files) != 2 {
+	if files, _ := os.ReadDir(dir); len(files) != 1 {
 		t.Errorf("pictures were saved again: %v", files)
 	}
-}
-
-// Another picture of the size of one in the text is saved, and does not turn
-// into that one.
-func TestPartOtherPicture(t *testing.T) {
-	write := func(dir string, c color.Color) {
-		img := image.NewRGBA(image.Rect(0, 0, 60, 40))
-		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
-		var b bytes.Buffer
-		png.Encode(&b, img)
-		os.WriteFile(filepath.Join(dir, "p.png"), b.Bytes(), 0o644)
+	// Markers that were typed or changed. chart.svg keeps its description.
+	for text, want := range map[string]string{
+		"[picture: chart.svg]":                    "![Chart](chart.svg)",
+		"[picture: chart.svg, 3 lines]":           "![Chart](chart.svg \"3 lines\")",
+		"[Picture:chart.svg,height:1]":            "![Chart](chart.svg \"1 line\")",
+		"[picture: chart.svg, height: 2,5 lines]": "![Chart](chart.svg \"2.5 lines\")",
+		"[picture: chart.svg, height: big]":       "![Chart](chart.svg)",
+		"[picture: sub/my view.png, height: 4]":   "![my view](sub/my%20view.png \"4 lines\")",
+		"a [picture: chart.svg, height: auto] b":  "a\n\n![Chart](chart.svg)\n\nb",
+		"[pic{\\b ture: chart.svg, hei}ght: 6]":   "![Chart](chart.svg \"6 lines\")",
+	} {
+		if md, err := p.Markdown([]byte(`{\rtf1\ansi ` + text + `\par}`)); err != nil || md != want {
+			t.Errorf("%s: %v, got %q, want %q", text, err, md, want)
+		}
 	}
-	mine, other := t.TempDir(), t.TempDir()
-	write(mine, color.RGBA{200, 0, 0, 255})
-	write(other, color.RGBA{0, 0, 200, 255})
-	p := &Part{Dir: mine}
-	p.RTF("![P](p.png)")
-	md, err := p.Markdown((&Part{Dir: other}).RTF("![P](p.png)"))
-	if err != nil || md == "" || strings.Contains(md, "(p.png)") {
-		t.Errorf("%v, got %q", err, md)
-	}
-	if files, _ := os.ReadDir(mine); len(files) != 2 {
-		t.Errorf("not saved: %v", files)
+	// A picture in a list is not an item.
+	if md, _ := p.Markdown(p.RTF("- one\n- ![Chart](chart.svg)")); md != "- one\n\n![Chart](chart.svg)" {
+		t.Errorf("in a list: %q", md)
 	}
 }

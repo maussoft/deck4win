@@ -67,8 +67,7 @@ func (sm *slideMode) slideProps() []prop {
 				sm.a.pickLayout(at)
 				sm.slideShown(sm.a.slide)
 			}},
-		{key: "columns", name: "Columns", help: "The number of columns, of text and pictures. Another number picks a layout that has it. With fewer, the content of the others joins the last one.",
-			choices: sm.columnChoices, required: true},
+		{key: "columns", name: "Columns", help: "The number of columns, of text and pictures. The layout decides it.", fixed: true},
 		{key: "transition", name: "Transition", help: "How the slide comes in when presenting. Default: the deck's.",
 			choices: list(deck.Transitions...)},
 		{key: "build", name: "Build", help: "How the points of the lists come in when presenting: no (all at once), appear, fade or slide, one by one. Default: the deck's.",
@@ -291,9 +290,6 @@ func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
 		return 0
 	}
 	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
-	if co.WM(msg) == co.WM_PAINT && inWine && sm.part != nil {
-		sm.parts[id].drawPictures(sm.part.Small)
-	}
 	return r
 }
 
@@ -490,64 +486,15 @@ func (sm *slideMode) redrawPictures() {
 	}
 }
 
-// setColumns gives the slide a layout with n columns. Without one that is
-// for n parts nothing changes.
-func (sm *slideMode) setColumns(n int) {
-	sm.commit()
-	if n < 1 || n == len(sm.boxes) || sm.loaded < 0 || !slices.Contains(sm.columnChoices(), fmt.Sprint(n)) {
-		return
-	}
-	i, th, focus := sm.loaded, sm.a.doc.Theme, sm.focused()
-	var boxes []deck.Box
-	for _, p := range deck.SetColumns(sm.current(), n) {
-		boxes = append(boxes, deck.Box{Text: p, Break: true})
-	}
-	sd := sm.read(boxes)
-	// The automatic layout, unless that is one with other columns.
-	sd.Meta.Layout = ""
-	if len(deck.Boxes(sd.Parts, render.LayoutSlots(th, sm.autoLayout(sd)), false)) != n {
-		sd.Meta.Layout = layoutWith(th, n)
-	}
-	sm.write(sd)
-	sm.load(i)
-	if focus >= 0 && len(sm.boxes) > 0 {
-		sm.lastFocus = sm.box(min(focus, len(sm.boxes)-1))
-	}
-}
-
-// layoutWith is the layout of the theme for n columns, "" when it has none.
-func layoutWith(th *theme.Theme, n int) string {
-	name := th.LayoutFor()
-	if n > 1 {
-		name = th.LayoutFor(theme.ForParts+"-"+fmt.Sprint(n), theme.ForParts)
-	}
-	if room := render.LayoutSlots(th, name); room.Pictures || room.Parts != n && !(n == 1 && room.Body && room.Parts == 0) {
-		return ""
-	}
-	return name
-}
-
-// columnChoices are the numbers of columns the theme has layouts for, and
-// the number the slide has.
-func (sm *slideMode) columnChoices() []string {
-	var out []string
-	for n := 0; n <= maxBoxes; n++ {
-		if n == len(sm.boxes) || n > 0 && sm.a.doc != nil && layoutWith(sm.a.doc.Theme, n) != "" {
-			out = append(out, fmt.Sprint(n))
-		}
-	}
-	return out
-}
-
 // showProps fills the property grid with the slide, and the defaults
 // with what the deck and the theme make of the empty fields.
 func (sm *slideMode) showProps() {
 	m := sm.meta
 	values := map[string]string{
-		"layout": m.Layout, "columns": fmt.Sprint(len(sm.boxes)), "transition": m.Transition,
+		"layout": m.Layout, "transition": m.Transition,
 		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
 	}
-	defaults := map[string]string{"transition": "none", "build": "no", "numbering": "show",
+	defaults := map[string]string{"columns": fmt.Sprint(len(sm.boxes)), "transition": "none", "build": "no", "numbering": "show",
 		"deck.transition": "the theme's", "deck.build": "no", "deck.numbering": "show"}
 	if d := sm.a.doc; d != nil {
 		for _, k := range []string{"transition", "build", "numbering", "header", "footer", "background"} {
@@ -575,11 +522,6 @@ func (sm *slideMode) propChanged(key, value string) {
 		return
 	}
 	switch key {
-	case "columns":
-		var n int
-		fmt.Sscan(value, &n)
-		sm.setColumns(n)
-		return
 	case "transition":
 		if firstWord(sm.meta.Transition) != value {
 			sm.meta.Transition = value // a duration it had stays when the name does

@@ -480,34 +480,53 @@ func (c *ctx) picture(src string) *Image {
 }
 
 // imageRow lays out pictures side by side, as high as the images budget
-// of the region allows (see ctx.imgRowH).
+// of the region allows (see ctx.imgRowH), or as high as they say.
 func (c *ctx) imageRow(imgs []*deck.Image, width float64, base textStyle) laid {
 	d := c.L.Element(c.region, "img")
 	st := c.inherit(base, d)
 	bx := c.box(d, st.size, width)
-	c.imgRows++
 	out := laid{flow: flow{first: -1}, mt: bx.marginTop, mb: bx.marginBottom}
-	if c.imgRowH <= 0 {
-		return out
+	// A height in lines is of the text around it. Pictures without one get
+	// the height of the highest next to them, or else what the text leaves.
+	text := c.inherit(base, c.L.Element(c.region, "p"))
+	line := text.size * text.lineHeight
+	if text.lineHeight <= 0 {
+		line = text.size * 1.2
+	}
+	rowH := 0.0
+	for _, im := range imgs {
+		rowH = max(rowH, im.Lines*line)
+	}
+	if rowH == 0 {
+		c.imgRows++
+		if c.imgRowH <= 0 {
+			return out
+		}
+		rowH = c.imgRowH
 	}
 	gap := 16 * c.scale
 	type pic struct {
 		im  *Image
 		alt string
 		ar  float64
+		h   float64
 	}
 	var pics []pic
-	sumAR := 0.0
+	sumW := 0.0
 	for _, im := range imgs {
-		p := pic{im: c.picture(im.Src), alt: im.Alt, ar: 4.0 / 3}
+		p := pic{im: c.picture(im.Src), alt: im.Alt, ar: 4.0 / 3, h: rowH}
+		if im.Lines > 0 {
+			p.h = im.Lines * line
+		}
 		if p.im != nil && p.im.W > 0 && p.im.H > 0 {
 			p.ar = float64(p.im.W) / float64(p.im.H)
 		}
 		pics = append(pics, p)
-		sumAR += p.ar
+		sumW += p.h * p.ar
 	}
-	h := min(c.imgRowH, (width-gap*float64(len(pics)-1))/sumAR)
-	total := h*sumAR + gap*float64(len(pics)-1)
+	gaps := gap * float64(len(pics)-1)
+	s := min(1, (width-gaps)/sumW)
+	total := s*sumW + gaps
 	x := 0.0
 	switch st.align {
 	case "center":
@@ -516,6 +535,7 @@ func (c *ctx) imageRow(imgs []*deck.Image, width float64, base textStyle) laid {
 		x = width - total
 	}
 	for _, p := range pics {
+		h := s * p.h
 		w := h * p.ar
 		if p.im != nil {
 			out.items = append(out.items, &Picture{X: x, Y: 0, W: w, H: h, Image: p.im})
@@ -524,7 +544,7 @@ func (c *ctx) imageRow(imgs []*deck.Image, width float64, base textStyle) laid {
 		}
 		x += w + gap
 	}
-	out.h = h
+	out.h = s * rowH
 	return out
 }
 

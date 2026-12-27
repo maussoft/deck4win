@@ -100,32 +100,6 @@ func TestSplitPictures(t *testing.T) {
 	}
 }
 
-func TestSetColumns(t *testing.T) {
-	const pic = "![A](a.png)"
-	for _, c := range []struct {
-		parts []string
-		room  Slots
-		n     int
-		want  []string
-	}{
-		{[]string{"a"}, roomBody, 3, []string{"a", "", ""}},
-		{[]string{""}, roomBody, 2, []string{"", ""}},
-		{[]string{"a", "b", "c"}, Slots{Parts: 3}, 2, []string{"a", "b\n\nc"}},
-		{[]string{"a", "b", "c"}, Slots{Parts: 3}, 1, []string{"a\n\nb\n\nc"}},
-		{[]string{"a", ""}, roomTwo, 1, []string{"a"}},
-		{[]string{"a", pic}, roomTwo, 1, []string{"a\n\n" + pic}},
-		// A picture box becomes a column, a picture in the text stays there.
-		{[]string{"a\n\n" + pic}, roomPicture, 1, []string{"a\n\n" + pic}},
-		{[]string{"a\n\n" + pic}, roomPicture, 3, []string{"a", pic, ""}},
-		{[]string{"a\n\n" + pic}, roomBody, 2, []string{"a\n\n" + pic, ""}},
-	} {
-		got := SetColumns(Boxes(c.parts, c.room, false), c.n)
-		if !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%q to %d: %q, want %q", c.parts, c.n, got, c.want)
-		}
-	}
-}
-
 // The first picture is the one of the layout, the others are in the text,
 // also when the slide is written and read again.
 func TestLayoutPictures(t *testing.T) {

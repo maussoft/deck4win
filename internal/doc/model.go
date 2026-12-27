@@ -86,7 +86,8 @@ type Image struct {
 	Format        string  // "png" or "jpeg"
 	Width, Height float64 // points
 	Alt           string
-	Src           string // the link it was read from in Markdown, or ""
+	Src           string  // the link it was read from in Markdown, or ""
+	Lines         float64 // the height on a slide in lines of text, or 0
 }
 
 // Table is a grid of cells.

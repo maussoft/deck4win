@@ -35,6 +35,7 @@ type prop struct {
 	key, name, help string
 	choices         func() []string       // nil for text
 	required        bool                  // no empty value: no default
+	fixed           bool                  // only shown, not to change
 	show            func(v string) string // how a value is shown, nil for as it is
 	pick            func(at win.POINT)    // shows a menu to choose from, instead of a list
 }
@@ -97,7 +98,7 @@ func newPropGrid(parent ui.Parent, props []prop) *propGrid {
 		case co.VK_RETURN, co.VK_F2:
 			g.beginEdit(g.sel)
 		case co.VK_DELETE, co.VK_BACK:
-			if !g.props[g.sel].required {
+			if p := g.props[g.sel]; !p.required && !p.fixed {
 				g.set(g.sel, "")
 			}
 		}
@@ -194,6 +195,10 @@ func (g *propGrid) set(r int, v string) {
 // beginEdit puts a box over the value of row r.
 func (g *propGrid) beginEdit(r int) {
 	if r < 0 || r >= len(g.props) || g.props[r].key == "" {
+		return
+	}
+	if g.props[r].fixed {
+		g.selectRow(r)
 		return
 	}
 	if g.editing == r && g.editor != 0 {

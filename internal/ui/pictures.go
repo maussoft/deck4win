@@ -6,12 +6,10 @@ package ui
 // the window. They are kept next to the deck.
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"image"
-	"image/png"
 	"path/filepath"
 	"strings"
 
@@ -25,26 +23,6 @@ import (
 
 var pictureTypes = []winsh.COMDLG_FILTERSPEC{
 	{Name: "Pictures (*.png, *.jpg, *.gif, *.svg)", Spec: "*.png;*.jpg;*.jpeg;*.gif;*.svg"},
-}
-
-func init() {
-	// The text boxes show an SVG as a bitmap.
-	doc.ConvertImage = func(data []byte) []byte {
-		im, err := render.DecodeImage("picture", data)
-		if err != nil || im.Format != "svg" {
-			return nil
-		}
-		w, h := im.W, im.H
-		if most := max(w, h); most > 1600 {
-			w, h = max(1, w*1600/most), max(1, h*1600/most)
-		}
-		var b bytes.Buffer
-		img := im.Rasterize(w, h)
-		if img == nil || png.Encode(&b, img) != nil {
-			return nil
-		}
-		return b.Bytes()
-	}
 }
 
 // hasFolder makes sure that the deck has a folder for its pictures.
@@ -144,11 +122,11 @@ func (sm *slideMode) putPictures(at int, links []string) {
 	}
 	// In the text, at the caret.
 	markdown := strings.Join(pictures, " ")
-	sm.parts[at].InsertRTF(sm.part.RTF(markdown))
+	sm.parts[at].InsertLines(sm.part.Markers(markdown))
 	sm.touched[at], sm.typed[at], sm.dirty = true, true, true
 	now := sm.current()
 	for _, l := range links {
-		if !strings.Contains(now[at].Text, "]("+l+")") {
+		if !strings.Contains(now[at].Text, "]("+l) {
 			// The text box did not take it: it goes below the text.
 			boxes[at].Text += "\n\n" + markdown
 			sm.setBoxes(boxes, at)
