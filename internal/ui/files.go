@@ -148,8 +148,11 @@ The right part
 `
 
 // newDocument puts a new deck in the editor.
-func (a *App) newDocument() {
-	a.ed.SetText(starter)
+func (a *App) newDocument() { a.newDeck(starter) }
+
+// newDeck starts a deck without a file, with a text in it.
+func (a *App) newDeck(text string) {
+	a.ed.SetText(text)
 	a.saved = a.ed.Text()
 	a.ed.SetSelection(0, 0)
 	a.path, a.crlf = "", true
@@ -215,6 +218,10 @@ func (a *App) open(path string) bool {
 
 // start opens the file of the command line, or a new deck.
 func (a *App) start(opts Options) {
+	if opts.Demo {
+		a.newDeck(demoDeck)
+		return
+	}
 	if opts.Path != "" {
 		path := opts.Path
 		if abs, err := filepath.Abs(path); err == nil {

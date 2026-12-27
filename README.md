@@ -13,6 +13,8 @@ right, with its speaker notes below. F5 presents the deck full screen, on the
 second screen when there is one. File, Export makes a PDF, a PNG per slide, or one HTML file that
 plays the deck in a browser, with a speaker view.
 
+![deck4win](screenshot1.png)
+
 deck4win has its own Markdown-to-slide engine. It does not use Marp, Marpit,
 Hugo or a browser: text is measured with the fonts' own metrics, so the preview,
 the presentation and the PDF break their lines in the same places.
@@ -241,9 +243,13 @@ deck4win is written in Go with [Windigo](https://github.com/rodrigocfd/windigo).
 ```sh
 go install github.com/tc-hib/go-winres@latest
 ./run.sh          # build deck4win.exe and run it under Wine
+./run.sh --demo   # the same, with a deck that is made up
+./screenshot.sh   # make the picture in this readme, with --demo in Wine
 ./release.sh      # build the release exe and the MSI installer
 go test ./...
 ```
+
+With `--demo` the settings are the defaults, and nothing is read or saved.
 
 ## Licence
 

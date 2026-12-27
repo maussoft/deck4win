@@ -36,5 +36,10 @@ func main() {
 	win.CoInitializeEx(co.COINIT_APARTMENTTHREADED | co.COINIT_DISABLE_OLE1DDE)
 	defer win.CoUninitialize()
 
-	diag.Exit(ui.Run(version, ui.Options{Path: strings.Join(os.Args[1:], " ")}))
+	opts := ui.Options{Path: strings.Join(os.Args[1:], " ")}
+	switch strings.ToLower(opts.Path) {
+	case "--demo", "/demo":
+		opts = ui.Options{Demo: true}
+	}
+	diag.Exit(ui.Run(version, opts))
 }

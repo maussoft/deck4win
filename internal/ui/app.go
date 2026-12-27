@@ -114,6 +114,7 @@ type App struct {
 	sb      *StatusBar
 	cfg     *config.Settings
 	cfgDir  string
+	demo    bool // a made-up deck, and no settings are kept
 	version string
 
 	path  string // empty for a new deck
@@ -136,13 +137,18 @@ type App struct {
 // Options are the command line arguments.
 type Options struct {
 	Path string
+	Demo bool // open a deck that is made up, and keep no settings
 }
 
 // Run shows the main window and returns the exit code.
 func Run(version string, opts Options) int {
-	a := &App{version: version, r: render.New()}
-	a.cfgDir, _ = config.Dir()
-	a.cfg = config.Load(a.cfgDir)
+	a := &App{version: version, demo: opts.Demo, r: render.New()}
+	if a.demo {
+		a.cfg = config.Default()
+	} else {
+		a.cfgDir, _ = config.Dir()
+		a.cfg = config.Load(a.cfgDir)
+	}
 	initTheme()
 
 	a.wnd = ui.NewMain(ui.OptsMain().
@@ -955,6 +961,9 @@ func (a *App) showCommand() co.SW {
 }
 
 func (a *App) saveSettings() {
+	if a.demo {
+		return
+	}
 	h := a.wnd.Hwnd()
 	if wp, err := h.GetWindowPlacement(); err == nil {
 		rc := wp.RcNormalPosition

@@ -6,6 +6,7 @@
 # Cross compiles deck4win.exe for Windows and runs it with Wine:
 #
 #   ./run.sh
+#   ./run.sh --demo     # a made up deck, for screenshots
 #
 # Wine keeps its own %APPDATA%, so the settings are stored in
 # ~/.wine/drive_c/users/$USER/AppData/Roaming/deck4win.
