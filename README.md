@@ -134,18 +134,25 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
 - **The slide** is shown large, and below it every part has a box of its
   own: the title, a rich text box for each column (with bold, italic,
   strikethrough, code, headings, bullets and numbering from the toolbar),
-  and a plain text box for the speaker notes.
+  and a plain text box for the speaker notes. The layout decides how many
+  columns there are: two for a comparison, none for only a title.
+- **Pictures** come from the Insert picture button, the clipboard, or a file
+  dropped on the window. In an empty column the picture fills the column; in a
+  column with text it goes in the text, on a line of its own. A picture from
+  another folder is copied next to the deck. Right-click a picture in a column
+  to replace or remove it, or to make it the background of the slide.
 - **The property grid** on the right is a table of names and values, as in
   the Properties window of Visual Basic. Under Slide are the slide's layout,
   columns, transition, build, numbering, header, footer and background;
   under Deck the defaults for every slide. An empty value is the default,
   shown dimmed. Click a value (or press Enter or F2) to change it, Delete to
-  empty it.
+  empty it. Background has a menu to choose a picture, or to move the
+  background to a column.
 
 The deck stays Markdown: every change is written into the file as the
 slide's meta and content, so saving and exporting see it at once. Lists
-written with `*` show as ordinary bullets in the boxes: the slide gets
-`build: yes` instead, so it still builds.
+written with `*` show as ordinary bullets in the boxes: when you change the
+text, the slide gets `build: yes` instead, so it still builds.
 
 ## Themes
 

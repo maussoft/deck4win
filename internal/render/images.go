@@ -114,6 +114,11 @@ func load(ref string) (*Image, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read picture %s", filepath.Base(ref))
 	}
+	return DecodeImage(ref, data)
+}
+
+// DecodeImage makes a picture of the content of a file.
+func DecodeImage(ref string, data []byte) (*Image, error) {
 	im := &Image{Ref: ref, Data: data}
 	if isSVG(data) {
 		im.Format = "svg"

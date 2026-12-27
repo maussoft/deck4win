@@ -6,7 +6,7 @@ package ui
 // PowerPoint: a drawer on the left shows the slides small, with a menu to
 // add, duplicate, move and delete them; the current slide is shown large,
 // and below it each part of it has a box of its own: the title, a rich
-// text box per column, and a plain one for the speaker notes. On the right
+// text box or a picture per column, and a plain one for the speaker notes. On the right
 // the slide's meta fields are a property grid, empty for the default.
 //
 // The Markdown stays the document: the (hidden) editor holds it, and every
@@ -17,6 +17,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"syscall"
 	"unsafe"
 
 	"github.com/maussoft/deck4win/internal/deck"
@@ -31,8 +32,9 @@ import (
 const (
 	idTitle  = 2001
 	idNotes  = 2002
-	idPart0  = 2100 // + the index of the column
-	maxParts = 6
+	idPart0  = 2100         // + the index of the column
+	maxParts = 6            // columns to choose from
+	maxBoxes = maxParts + 1 // a layout can have a place for pictures besides
 
 	timerSlideEdit = 5
 
@@ -65,8 +67,8 @@ func (sm *slideMode) slideProps() []prop {
 				sm.a.pickLayout(at)
 				sm.slideShown(sm.a.slide)
 			}},
-		{key: "columns", name: "Columns", help: "The number of columns of content. Fewer joins the text of the last column to the one before it.",
-			choices: list("1", "2", "3", "4", "5", "6"), required: true},
+		{key: "columns", name: "Columns", help: "The number of columns of content. Fewer joins the last column to the one before it. A layout that is chosen has its own number.",
+			choices: sm.columnChoices, required: true},
 		{key: "transition", name: "Transition", help: "How the slide comes in when presenting. Default: the deck's.",
 			choices: list(deck.Transitions...)},
 		{key: "build", name: "Build", help: "How the points of the lists come in when presenting: no (all at once), appear, fade or slide, one by one. Default: the deck's.",
@@ -75,7 +77,8 @@ func (sm *slideMode) slideProps() []prop {
 			choices: list("show", "hide", "skip")},
 		{key: "header", name: "Header", help: "The text of the theme's header on this slide. Default: the deck's."},
 		{key: "footer", name: "Footer", help: "The text of the theme's footer on this slide. Default: the deck's."},
-		{key: "background", name: "Background", help: "A picture covering the slide, relative to the deck. Default: the deck's."},
+		{key: "background", name: "Background", help: "A picture covering the slide, behind the content. Default: the deck's.",
+			pick: func(at win.POINT) { sm.pickBackground("background", at) }},
 		{name: "Deck"},
 		{key: "deck.transition", name: "Transition", help: "How every slide comes in when presenting, unless the slide has its own. Default: the theme's.",
 			choices: list(deck.Transitions...)},
@@ -85,7 +88,8 @@ func (sm *slideMode) slideProps() []prop {
 			choices: list("show", "hide")},
 		{key: "deck.header", name: "Header", help: "The text of the theme's header on every slide."},
 		{key: "deck.footer", name: "Footer", help: "The text of the theme's footer on every slide."},
-		{key: "deck.background", name: "Background", help: "A picture covering every slide, relative to the deck."},
+		{key: "deck.background", name: "Background", help: "A picture covering every slide, behind the content.",
+			pick: func(at win.POINT) { sm.pickBackground("deck.background", at) }},
 	}
 }
 
@@ -93,14 +97,22 @@ type slideMode struct {
 	a  *App
 	on bool
 
-	drawer     *drawer
-	props      *propGrid
-	title      win.HWND
-	notes      win.HWND
-	parts      []*richBox
-	shown      int // the number of column boxes in use
-	lastFocus  win.HWND
-	notesLabel win.RECT
+	drawer   *drawer
+	props    *propGrid
+	title    win.HWND
+	notes    win.HWND
+	parts    []*richBox     // the boxes next to each other, as text
+	pictures []*pictureBox  // and as pictures: one of the two shows
+	boxes    []deck.Box     // what is in them, as loaded or written
+	touched  [maxBoxes]bool // changed since then
+	typed    [maxBoxes]bool // changed since the box was filled
+	// holdsPictures tells whether a text box gives back the pictures in it,
+	// which not every version of the control does.
+	holdsPictures bool
+	room          deck.Slots // what the layout has room for
+	fixed         bool       // the slide names its layout
+	lastFocus     win.HWND
+	notesLabel    win.RECT
 
 	loaded  int    // the slide in the boxes, -1 for none
 	source  string // its text in the file, as loaded or written
@@ -117,6 +129,9 @@ func newSlideMode(a *App) *slideMode {
 	sm.drawer = newDrawer(a.wnd, sm)
 	sm.props = newPropGrid(a.wnd, sm.slideProps())
 	sm.props.OnChange = sm.propChanged
+	for i := range maxBoxes {
+		sm.pictures = append(sm.pictures, newPictureBox(a.wnd, sm, i))
+	}
 	return sm
 }
 
@@ -130,9 +145,15 @@ func (sm *slideMode) create() {
 	sendMsg(sm.notes, emSetCueBnr, 1, uintptr(unsafe.Pointer(utf16Ptr("What to say with this slide"))))
 	sendMsg(sm.notes, wmSetFont, uiFont(0, 0), 1)
 	sendMsg(sm.title, wmSetFont, uiFont(40, 600), 1)
-	for i := range maxParts {
-		sm.parts = append(sm.parts, newRichBox(parent, idPart0+i))
+	slidesApp = sm
+	for i := range maxBoxes {
+		b := newRichBox(parent, idPart0+i)
+		procSetWindowSubclass.Call(uintptr(b.hwnd), partSubclass, uintptr(i), 0)
+		procDragAcceptFiles.Call(uintptr(b.hwnd), 1)
+		sm.parts = append(sm.parts, b)
+		procDragAcceptFiles.Call(uintptr(sm.pictures[i].Hwnd()), 1)
 	}
+	sm.holdsPictures = sm.parts[0].holdsPictures()
 }
 
 // events wires the notifications of the boxes; the main window's events
@@ -147,8 +168,13 @@ func (sm *slideMode) events(on *ui.WindowEvents) {
 	}
 	on.WmCommand(idTitle, co.CMD(enChange), changed)
 	on.WmCommand(idNotes, co.CMD(enChange), changed)
-	for i := range maxParts {
-		on.WmCommand(uint16(idPart0+i), co.CMD(enChange), changed)
+	for i := range maxBoxes {
+		on.WmCommand(uint16(idPart0+i), co.CMD(enChange), func() {
+			if !sm.filling {
+				sm.touched[i], sm.typed[i] = true, true
+			}
+			changed()
+		})
 		on.WmCommand(uint16(idPart0+i), co.CMD(0x0100), func() { sm.lastFocus = sm.parts[i].hwnd }) // EN_SETFOCUS
 	}
 	on.WmCommand(idTitle, co.CMD(0x0100), func() { sm.lastFocus = sm.title })
@@ -207,7 +233,68 @@ func (sm *slideMode) controls() []win.HWND {
 	for _, b := range sm.parts {
 		out = append(out, b.hwnd)
 	}
+	for _, b := range sm.pictures {
+		out = append(out, b.Hwnd())
+	}
 	return out
+}
+
+// box is the window of box i that shows: its text or its picture.
+func (sm *slideMode) box(i int) win.HWND {
+	if sm.boxes[i].Picture {
+		return sm.pictures[i].Hwnd()
+	}
+	return sm.parts[i].hwnd
+}
+
+// focused is the box with the keyboard, or that had it last: -1 for none.
+func (sm *slideMode) focused() int {
+	for i := range sm.boxes {
+		if sm.box(i) == sm.lastFocus {
+			return i
+		}
+	}
+	return -1
+}
+
+// partProc gives the text boxes pictures that are pasted or dropped.
+var (
+	slidesApp    *slideMode
+	partSubclass = syscall.NewCallback(partProc)
+)
+
+func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
+	sm := slidesApp
+	paste := false
+	switch co.WM(msg) {
+	case co.WM_PASTE:
+		paste = true
+	case co.WM_KEYDOWN:
+		paste = wParam == 'V' && keyDown(co.VK_CONTROL) || co.VK(wParam) == co.VK_INSERT && keyDown(co.VK_SHIFT)
+	case co.WM_CHAR:
+		if wParam == 0x16 && clipboardHasPicture() {
+			return 0 // Ctrl+V, which was handled when the key went down
+		}
+	case co.WM_DROPFILES:
+		files, _ := win.HDROP(wParam).DragQueryFile()
+		if pics := pictureFiles(files); len(pics) > 0 {
+			win.HDROP(wParam).DragFinish()
+			sm.dropPictures(int(id), pics)
+			return 0
+		}
+		sendMsg(sm.a.wnd.Hwnd(), uint32(msg), wParam, lParam) // a deck
+		return 0
+	}
+	if co.WM(msg) == co.WM_KEYDOWN && wParam == 'Z' && keyDown(co.VK_CONTROL) && !sm.typed[id] {
+		sm.a.command(cmdUndo) // see edit
+		return 0
+	}
+	if paste && clipboardHasPicture() {
+		sm.pastePicture(int(id))
+		return 0
+	}
+	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
+	return r
 }
 
 // focus puts the keyboard in the box that had it last.
@@ -226,10 +313,8 @@ func (sm *slideMode) focus() {
 // focusedBox is the column box with the keyboard, or the last one that had
 // it.
 func (sm *slideMode) focusedBox() *richBox {
-	for _, b := range sm.parts[:sm.shown] {
-		if b.hwnd == sm.lastFocus {
-			return b
-		}
+	if i := sm.focused(); i >= 0 && !sm.boxes[i].Picture {
+		return sm.parts[i]
 	}
 	return nil
 }
@@ -257,14 +342,15 @@ func (sm *slideMode) layout(rc win.RECT) {
 	notesH := max(px(56), h*13/100)
 	labelH := px(18)
 	partsH := rc.Bottom - y - notesH - labelH - 2*m
-	n := int32(max(1, sm.shown))
+	n := int32(max(1, len(sm.boxes)))
 	cw := (w - (n-1)*m) / n
-	for i, b := range sm.parts {
-		if i < sm.shown {
-			place(b.hwnd, x0+int32(i)*(cw+m), y, cw, partsH)
-		} else {
-			show(b.hwnd, false)
+	for i := range maxBoxes {
+		text, picture := sm.parts[i].hwnd, sm.pictures[i].Hwnd()
+		if i < len(sm.boxes) {
+			place(sm.box(i), x0+int32(i)*(cw+m), y, cw, partsH)
 		}
+		show(text, i < len(sm.boxes) && !sm.boxes[i].Picture)
+		show(picture, i < len(sm.boxes) && sm.boxes[i].Picture)
 	}
 	y += partsH + m + labelH
 	place(sm.notes, x0, y, w, notesH)
@@ -322,23 +408,27 @@ func (sm *slideMode) load(i int) {
 	sm.filling = true
 	defer func() { sm.filling = false }()
 	sm.loaded, sm.sd, sm.source, sm.dirty = i, docs.Slides[i], sm.slideText(i), false
-	sm.part = &doc.Part{Dir: a.dir()}
+	sm.part = &doc.Part{Dir: a.dir(), Embed: a.path == "", Markers: !sm.holdsPictures}
 	sd := sm.sd
 	sm.meta = sd.Meta
 	// The title box is plain text: it shows the title as it reads.
 	setWindowText(sm.title, deck.InlineText(sd.Title))
 	setWindowText(sm.notes, strings.ReplaceAll(sd.Meta.Notes, "\n", "\r\n"))
-	parts := sd.Parts
-	if len(parts) == 0 {
-		parts = []string{""}
+	sm.room, sm.fixed = sm.roomOf(i)
+	boxes := deck.Boxes(sd.Parts, sm.room, sm.fixed)
+	if len(boxes) > maxBoxes {
+		// More than fits: the last box has the rest, as text.
+		last := deck.Box{Text: strings.Join(deck.JoinBoxes(boxes[maxBoxes-1:]), "\n\n"), Break: boxes[maxBoxes-1].Break}
+		boxes = append(boxes[:maxBoxes-1], last)
 	}
-	if len(parts) > maxParts {
-		parts = append(parts[:maxParts-1], strings.Join(parts[maxParts-1:], "\n\n"))
+	sm.boxes, sm.touched, sm.typed = boxes, [maxBoxes]bool{}, [maxBoxes]bool{}
+	for k, b := range boxes {
+		if b.Picture {
+			sm.pictures[k].set(b)
+		} else {
+			sm.parts[k].SetRTF(sm.part.RTF(b.Text))
+		}
 	}
-	for k, p := range parts {
-		sm.parts[k].SetRTF(sm.part.RTF(p))
-	}
-	sm.shown = len(parts)
 	sm.showProps()
 	if sm.on {
 		a.layout()
@@ -354,30 +444,73 @@ func firstWord(s string) string {
 	return ""
 }
 
-// setColumns changes the number of column boxes. Removing one joins its
-// text to the column before.
-func (sm *slideMode) setColumns(n int) {
-	if n < 1 || n > maxParts || n == sm.shown || sm.loaded < 0 {
+// roomOf tells what the layout of slide i has room for, and whether the
+// slide names it.
+func (sm *slideMode) roomOf(i int) (deck.Slots, bool) {
+	d := sm.a.doc
+	name, _ := render.ChooseLayout(d.Deck, d.Theme, i)
+	return render.LayoutSlots(d.Theme, name), d.Deck.Slides[i].Layout == name
+}
+
+// current is what is in the boxes now.
+func (sm *slideMode) current() []deck.Box {
+	sm.part.Dir, sm.part.Embed = sm.a.dir(), sm.a.path == "" // it may be saved by now
+	out := append([]deck.Box(nil), sm.boxes...)
+	for i := range out {
+		if sm.touched[i] && !out[i].Picture {
+			// With an error a picture is left out, the text is all there.
+			out[i].Text, _ = sm.part.Markdown(sm.parts[i].RTF())
+		}
+	}
+	return out
+}
+
+// setBoxes changes the boxes of the slide, and puts the keyboard in one.
+func (sm *slideMode) setBoxes(boxes []deck.Box, focus int) {
+	i := sm.loaded
+	if i < 0 || sm.a.doc == nil || i >= len(sm.a.doc.Deck.Slides) || sm.slideText(i) != sm.source {
 		return
 	}
-	if n < sm.shown {
-		last, err := sm.part.Markdown(sm.parts[sm.shown-1].RTF())
-		prev, err2 := sm.part.Markdown(sm.parts[n-1].RTF())
-		if err == nil && err2 == nil && strings.TrimSpace(last) != "" {
-			sm.filling = true
-			sm.parts[n-1].SetRTF(sm.part.RTF(strings.TrimSpace(prev + "\n\n" + last)))
-			sm.filling = false
-		}
-	} else {
-		sm.filling = true
-		sm.parts[n-1].SetRTF(sm.part.RTF(""))
-		sm.filling = false
+	sm.write(sm.read(boxes))
+	sm.load(i)
+	if n := len(sm.boxes); n > 0 && focus >= 0 {
+		sm.lastFocus = sm.box(min(focus, n-1))
 	}
-	sm.shown = n
-	sm.a.layout()
-	sm.dirty = true
+	sm.focus()
+}
+
+// redrawPictures reads the pictures in the boxes again.
+func (sm *slideMode) redrawPictures() {
+	for _, b := range sm.pictures[:len(sm.boxes)] {
+		b.redraw()
+	}
+}
+
+// setColumns changes the number of columns. Removing one joins it to the
+// column before.
+func (sm *slideMode) setColumns(n int) {
+	if n < 1 || n > maxParts || n == deck.Columns(sm.boxes) || sm.loaded < 0 {
+		return
+	}
 	sm.commit()
-	sm.showProps()
+	sm.setBoxes(deck.SetColumns(sm.current(), n), sm.focused())
+}
+
+// columnChoices are the numbers of columns the slide can have. A layout
+// that the slide names has its own number, but a slide with more can get
+// fewer.
+func (sm *slideMode) columnChoices() []string {
+	now := deck.Columns(sm.boxes)
+	from, to := 1, maxParts
+	if sm.fixed && !sm.room.Body {
+		from = min(max(1, sm.room.Parts), now)
+		to = max(from, now)
+	}
+	var out []string
+	for n := from; n <= to; n++ {
+		out = append(out, fmt.Sprint(n))
+	}
+	return out
 }
 
 // showProps fills the property grid with the slide, and the defaults
@@ -385,7 +518,7 @@ func (sm *slideMode) setColumns(n int) {
 func (sm *slideMode) showProps() {
 	m := sm.meta
 	values := map[string]string{
-		"layout": m.Layout, "columns": fmt.Sprint(max(1, sm.shown)), "transition": m.Transition,
+		"layout": m.Layout, "columns": fmt.Sprint(deck.Columns(sm.boxes)), "transition": m.Transition,
 		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
 	}
 	defaults := map[string]string{"transition": "none", "build": "no", "numbering": "show",
@@ -440,8 +573,8 @@ func (sm *slideMode) propChanged(key, value string) {
 	sm.commit()
 }
 
-// read makes the slide from the boxes.
-func (sm *slideMode) read() *deck.SlideDoc {
+// read makes the slide from the title, the notes and boxes.
+func (sm *slideMode) read(boxes []deck.Box) *deck.SlideDoc {
 	old := sm.sd
 	sd := &deck.SlideDoc{Meta: old.Meta}
 	sd.Title = strings.TrimSpace(windowText(sm.title))
@@ -459,17 +592,11 @@ func (sm *slideMode) read() *deck.SlideDoc {
 			}
 		}
 	}
-	for _, b := range sm.parts[:sm.shown] {
-		md, err := sm.part.Markdown(b.RTF())
-		if err != nil {
-			md = ""
-		}
-		sd.Parts = append(sd.Parts, md)
-	}
+	sd.Parts = deck.JoinBoxes(boxes)
 	m := sm.meta
 	m.Layout = old.Meta.Layout
 	m.Notes = strings.TrimSpace(strings.ReplaceAll(windowText(sm.notes), "\r\n", "\n"))
-	if m.Build == "" && buildsLists(old.Parts) {
+	if m.Build == "" && buildingLists(sd.Parts) < buildingLists(old.Parts) {
 		// Lists written with * built; the boxes write - bullets, so the
 		// slide builds instead.
 		m.Build = "yes"
@@ -478,19 +605,20 @@ func (sm *slideMode) read() *deck.SlideDoc {
 	return sd
 }
 
-// buildsLists tells whether parts have a list that builds (written with *
-// or 1)).
-func buildsLists(parts []string) bool {
+// buildingLists counts the lists in parts that build (written with * or
+// 1)).
+func buildingLists(parts []string) int {
+	n := 0
 	for _, p := range parts {
 		for _, s := range deck.Parse(p).Slides {
 			for _, b := range s.Blocks {
 				if l, ok := b.(*deck.List); ok && l.Build {
-					return true
+					n++
 				}
 			}
 		}
 	}
-	return false
+	return n
 }
 
 // commit writes the slide in the boxes into the deck, when it changed.
@@ -508,14 +636,47 @@ func (sm *slideMode) commit() {
 		sm.load(i)
 		return
 	}
+	boxes := sm.current()
+	if !sm.write(sm.read(boxes)) {
+		return
+	}
+	sm.boxes, sm.touched = boxes, [maxBoxes]bool{}
+	if room, fixed := sm.roomOf(i); room != sm.room || fixed != sm.fixed {
+		sm.reload()
+	}
+}
+
+// reload fills the boxes again, for another layout, and keeps the caret.
+func (sm *slideMode) reload() {
+	at := sm.focused()
+	var caret charRange
+	if at >= 0 {
+		caret = sm.parts[at].selection()
+	}
+	had, _, _ := procGetFocus.Call()
+	inBox := at >= 0 && sm.box(at) == win.HWND(had)
+	sm.load(sm.loaded)
+	if at < 0 || at >= len(sm.boxes) {
+		return
+	}
+	sm.lastFocus = sm.box(at)
+	sm.parts[at].setSelection(caret)
+	if inBox {
+		sm.focus()
+	}
+}
+
+// write puts the slide in the deck; it reports false when that changes
+// nothing.
+func (sm *slideMode) write(sd *deck.SlideDoc) bool {
+	a, i := sm.a, sm.loaded
 	from, to, open := sm.slideRange(i)
-	sd := sm.read()
 	text := sd.Source(open)
 	if i == len(a.doc.Deck.Slides)-1 {
 		text = strings.TrimSuffix(text, "\n")
 	}
 	if strings.TrimSuffix(text, "\n") == strings.TrimSuffix(sm.source, "\n") {
-		return
+		return false
 	}
 	sm.writing = true
 	lines := strings.Split(a.text, "\n")
@@ -525,11 +686,12 @@ func (sm *slideMode) commit() {
 		a.replaceLines(from, to, text+"\n")
 	}
 	a.reparse()
-	sm.writing = false
 	a.goToSlide(i)
+	sm.writing = false
 	sm.sd, sm.source, sm.meta = sd, sm.slideText(i), sd.Meta
 	a.updateTitle()
 	invalidate(sm.drawer.Hwnd())
+	return true
 }
 
 // slideShown is called when the app shows another slide (or the same
@@ -540,6 +702,8 @@ func (sm *slideMode) slideShown(i int) {
 	}
 	if i != sm.loaded || sm.slideText(i) != sm.source && !sm.dirty {
 		sm.load(i)
+	} else if room, fixed := sm.roomOf(i); !sm.dirty && (room != sm.room || fixed != sm.fixed) {
+		sm.reload() // the theme has another layout for it
 	}
 	invalidate(sm.drawer.Hwnd())
 }
@@ -578,6 +742,7 @@ func (sm *slideMode) format(id uint16) {
 		b.indent(-360)
 	}
 	b.hwnd.SetFocus()
+	sm.touched[sm.focused()] = true
 	sm.dirty = true
 	sm.a.wnd.Hwnd().SetTimer(timerSlideEdit, 300)
 }
@@ -602,12 +767,32 @@ func (sm *slideMode) edit(id uint16) bool {
 	for _, c := range []win.HWND{sm.title, sm.notes} {
 		mine = mine || h == c
 	}
-	for _, b := range sm.parts[:sm.shown] {
-		mine = mine || h == b.hwnd
+	for i := range sm.boxes {
+		mine = mine || h == sm.box(i)
 	}
 	if !mine {
 		h = sm.lastFocus
 		if h == 0 {
+			return false
+		}
+	}
+	for i, b := range sm.boxes {
+		if b.Picture && h == sm.box(i) {
+			switch id {
+			case cmdUndo, cmdRedo:
+				sm.commit()
+				return false // of the deck: a picture has no typing
+			case cmdPaste:
+				if clipboardHasPicture() {
+					sm.pastePicture(i)
+				}
+			}
+			return true
+		}
+		if !b.Picture && h == sm.box(i) && id == cmdUndo && !sm.typed[i] {
+			// Nothing was typed: undo takes back what filled the box, such
+			// as adding a picture.
+			sm.commit()
 			return false
 		}
 	}

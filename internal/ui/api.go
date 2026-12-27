@@ -149,6 +149,7 @@ var (
 	procGetLocaleInfoW = kernel32.NewProc("GetLocaleInfoW")
 
 	procIsClipboardFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
+	procGetClipboardData           = user32.NewProc("GetClipboardData")
 
 	procShellExecuteW   = shell32.NewProc("ShellExecuteW")
 	procDragAcceptFiles = shell32.NewProc("DragAcceptFiles")

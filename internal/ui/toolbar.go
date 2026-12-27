@@ -111,6 +111,7 @@ func (tb *Toolbar) build() {
 			small(cmdHeading, "text_header_1", "Heading"), small(cmdBullets, "text_bullet_list_ltr", "Bullets"),
 			small(cmdNumbers, "text_number_list_ltr", "Numbering"), small(cmdOutdent, "text_indent_decrease", "Decrease indent"),
 			small(cmdIndent, "text_indent_increase", "Increase indent"), sep(),
+			small(cmdInsertPicture, "image_add", "Insert picture"), sep(),
 			smallText(cmdPresent, "play", "Present", "Present from the first slide (F5), Shift+F5 from this slide"),
 		},
 	}

@@ -121,7 +121,12 @@ func renderDIB(p *render.Page, w, h int) *dib {
 	for i := range img.Pix {
 		img.Pix[i] = 0xFF
 	}
-	raster.DrawOn(img, p, float64(w)/p.W, 0, 0)
+	return drawDIB(img, p)
+}
+
+// drawDIB draws a page over the whole of an image.
+func drawDIB(img *image.RGBA, p *render.Page) *dib {
+	raster.DrawOn(img, p, float64(img.Bounds().Dx())/p.W, 0, 0)
 	return toDIB(img)
 }
 

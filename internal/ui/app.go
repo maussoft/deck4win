@@ -85,6 +85,9 @@ const (
 	cmdNumbers
 	cmdIndent
 	cmdOutdent
+	cmdInsertPicture
+	cmdRemovePicture
+	cmdPictureToBackground
 	cmdHelp
 	cmdUpdate
 	cmdAbout
@@ -261,6 +264,7 @@ func (a *App) events(opts Options) {
 			if a.doc != nil && !a.presenting {
 				a.text = ""
 				a.reparse()
+				a.sm.redrawPictures()
 			}
 			a.redraw()
 		}
@@ -288,6 +292,10 @@ func (a *App) events(opts Options) {
 			return
 		}
 		procSetForegroundWindow.Call(uintptr(a.wnd.Hwnd()))
+		if pics := pictureFiles(files); len(pics) > 0 {
+			a.sm.dropPictures(-1, pics)
+			return
+		}
 		if a.confirmSave() {
 			a.open(files[0])
 		}
@@ -466,6 +474,7 @@ func (a *App) command(id uint16) {
 	case cmdReload:
 		a.text = ""
 		a.reparse()
+		a.sm.redrawPictures()
 	case cmdPresent:
 		a.present(0)
 	case cmdPresentHere:
@@ -480,6 +489,12 @@ func (a *App) command(id uint16) {
 		a.zoom(1)
 	case cmdZoomOut:
 		a.zoom(-1)
+	case cmdInsertPicture:
+		a.sm.insertPicture()
+	case cmdRemovePicture:
+		a.sm.removePicture()
+	case cmdPictureToBackground:
+		a.sm.pictureToBackground()
 	case cmdHelp:
 		shellOpen(a.wnd.Hwnd(), repoURL+"#readme")
 	case cmdUpdate:
@@ -1268,7 +1283,7 @@ func (a *App) menuBar(index int, at win.POINT) {
 	case 1: // Edit
 		items(m, cmdUndo, "&Undo\tCtrl+Z", cmdRedo, "&Redo\tCtrl+Y", nil, cmdCut, "Cu&t\tCtrl+X", cmdCopy, "&Copy\tCtrl+C",
 			cmdPaste, "&Paste\tCtrl+V", nil, cmdSelectAll, "Select &all\tCtrl+A", nil,
-		)
+			cmdInsertPicture, "&Insert picture...")
 	case 2: // Slide
 		a.slideItems(m)
 		items(m, nil, cmdPrevSlide, "&Previous slide\tCtrl+PgUp",

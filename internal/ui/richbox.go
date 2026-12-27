@@ -9,6 +9,9 @@ package ui
 
 import (
 	"bytes"
+	"encoding/base64"
+	"image"
+	"image/png"
 	"syscall"
 	"unsafe"
 
@@ -46,8 +49,9 @@ const (
 	pfnArabic      = 2
 	pfnsPeriod     = 0x0200
 
-	sfRTF      = 0x0002
-	tmRichText = 2
+	sfRTF        = 0x0002
+	sffSelection = 0x8000
+	tmRichText   = 2
 )
 
 // paraFormat is PARAFORMAT2.
@@ -110,7 +114,7 @@ func newRichBox(parent win.HWND, id int) *richBox {
 	})
 	hInst, _ := parent.HInstance()
 	style := uintptr(0x40000000|0x00200000|0x04000000|0x00010000) | // WS_CHILD | WS_VSCROLL | WS_CLIPSIBLINGS | WS_TABSTOP
-		0x0004 | 0x0040 | 0x0100 | 0x1000 // ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_WANTRETURN
+		0x0004 | 0x0040 | 0x0100 | 0x1000 | 0x0008 // ES_MULTILINE | ES_AUTOVSCROLL | ES_NOHIDESEL | ES_WANTRETURN | ES_NOOLEDRAGDROP
 	h, _, _ := procCreateWindowExW.Call(0x200, uintptr(unsafe.Pointer(utf16Ptr("RICHEDIT50W"))), 0, style, // WS_EX_CLIENTEDGE
 		0, 0, 100, 100, uintptr(parent), uintptr(id), uintptr(hInst), 0)
 	b := &richBox{hwnd: win.HWND(h)}
@@ -190,6 +194,46 @@ func (b *richBox) stream(msg uint32, format uintptr, s *streamBuf, cb uintptr) {
 func (b *richBox) SetRTF(rtf []byte) {
 	b.stream(emStreamIn, sfRTF, &streamBuf{data: rtf}, streamInCb)
 	b.send(emEmptyUndoBuffer, 0, 0)
+}
+
+// holdsPictures puts a picture in the empty box and looks if it is given
+// back the same, so that its link is known again.
+func (b *richBox) holdsPictures() bool {
+	var dot bytes.Buffer
+	png.Encode(&dot, image.NewGray(image.Rect(0, 0, 2, 2)))
+	p := &doc.Part{}
+	b.SetRTF(p.RTF("![](data:image/png;base64," + base64.StdEncoding.EncodeToString(dot.Bytes()) + ")"))
+	d, err := doc.ReadRTF(b.RTF())
+	b.SetRTF(p.RTF(""))
+	if err != nil {
+		return false
+	}
+	for _, bl := range d.Blocks {
+		if para, ok := bl.(*doc.Paragraph); ok {
+			for _, r := range para.Runs {
+				if r.Image != nil && bytes.Equal(r.Image.Data, dot.Bytes()) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// InsertRTF replaces the selection.
+func (b *richBox) InsertRTF(rtf []byte) {
+	b.stream(emStreamIn, sfRTF|sffSelection, &streamBuf{data: rtf}, streamInCb)
+}
+
+// selection returns the selected characters.
+func (b *richBox) selection() charRange {
+	var cr charRange
+	b.send(emExGetSel, 0, uintptr(unsafe.Pointer(&cr)))
+	return cr
+}
+
+func (b *richBox) setSelection(cr charRange) {
+	b.send(emExSetSel, 0, uintptr(unsafe.Pointer(&cr)))
 }
 
 // RTF returns the content.

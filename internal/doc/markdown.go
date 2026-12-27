@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -417,7 +418,10 @@ func (m *mdReader) image(dest string) *Image {
 	case strings.Contains(dest, "://"):
 		return nil
 	default:
-		path := strings.ReplaceAll(dest, "%20", " ")
+		path := dest
+		if u, err := url.PathUnescape(dest); err == nil {
+			path = u
+		}
 		if !filepath.IsAbs(path) {
 			if m.base == "" {
 				return nil
@@ -471,7 +475,7 @@ func FileImageSaver(mdPath string) ImageSaver {
 				return "", err
 			}
 		}
-		return strings.ReplaceAll(name, " ", "%20"), nil
+		return PictureLink(name), nil
 	}
 }
 
