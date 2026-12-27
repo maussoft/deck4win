@@ -97,30 +97,28 @@ The new one takes two.
 
 ### The layout of a slide
 
-Without a `layout` field the layout follows from the content, in this order:
+Without a `layout` field the theme picks a layout by the content. The built-in
+themes do so in this order:
 
-| Layout        | Chosen when                                        |
-| ------------- | -------------------------------------------------- |
-| `title`       | the first slide                                    |
-| `section`     | the slide has only a heading                       |
-| `columns-3`   | three parts                                        |
-| `columns`     | two parts                                          |
-| `image`       | only pictures (and a heading)                      |
-| `image-right` | pictures and text                                  |
-| `quote`       | only a quote (and a heading)                       |
-| `default`     | anything else                                      |
+| Layout              | Chosen when                   |
+| ------------------- | ----------------------------- |
+| `title-slide`       | the first slide               |
+| `section-header`    | the slide has only a heading  |
+| `three-content`     | three parts                   |
+| `two-content`       | two or more parts             |
+| `image`             | only pictures (and a heading) |
+| `image-right`       | pictures and text             |
+| `quote`             | only a quote (and a heading)  |
+| `title-and-content` | anything else                 |
 
-The built-in themes also have the other default layouts of PowerPoint
-(`comparison`, `title-only`, `blank`, `content-with-caption`,
-`picture-with-caption`) and Marpit's `lead`, and accept the PowerPoint and
-Marpit names (`two-content`, `section-header`, `bg-right`, ...); see
-[Writing decks](docs/decks.md#the-layouts-of-the-built-in-themes). Pictures in
-the image layouts cover their region edge to edge, like Marpit's background
-pictures.
+The built-in themes have the layouts of PowerPoint, by the same names, and the
+slide types of Marp; see
+[Writing decks](docs/decks.md#the-layouts-of-the-built-in-themes). A theme of
+your own has its own layouts and choices, see
+[Themes](docs/themes.md#which-slides-get-a-layout).
 
-A theme that lacks a layout falls back to `default`. The Layout button in the
-toolbar shows the layout of the current slide and can pick another one; it
-writes or removes the `layout` field for you.
+The Layout button in the toolbar shows the layout of the current slide and can
+pick another one; it writes or removes the `layout` field for you.
 
 ## The slide editor
 
@@ -129,7 +127,10 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
 - **The drawer** on the left shows all slides small; click one to edit it.
   Its context menu (right-click, or the menu key) adds, duplicates, deletes
   and moves slides, picks the layout and presents from the slide. Delete
-  removes the slide, Ctrl+Up and Ctrl+Down move it.
+  removes the slide, Ctrl+Up and Ctrl+Down move it. Drag a slide to move it
+  to the line that shows between the slides; hold Ctrl to copy it. Ctrl+click
+  and Shift+click select more slides, to drag, duplicate, delete or lay out
+  together. Ctrl+Z in the drawer takes a move back.
 - **The slide** is shown large, and below it every part has a box of its
   own: the title, a rich text box for each column (with bold, italic,
   strikethrough, code, headings, bullets and numbering from the toolbar),
@@ -174,7 +175,7 @@ groups them into **layouts**, and styles the Markdown elements:
 h2 { color: var(--accent); }
 .footer { content: "{footer}"; left: 64px; top: 664px; width: 860px; height: 40px; }
 
-@layout columns extends default {
+@layout two-content extends title-and-content {
   .body  { display: none; }
   .left  { content: part 1; left: 64px;  top: 176px; width: 556px; height: 476px; }
   .right { content: part 2; left: 660px; top: 176px; width: 556px; height: 476px; }

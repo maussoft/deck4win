@@ -20,7 +20,7 @@ var md = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Striket
 var directive = regexp.MustCompile(`(?i)^<!--\s*layout\s*:\s*([A-Za-z0-9_-]+)\s*-->$`)
 
 // LayoutDirective returns the layout a line names when the line is a
-// layout directive, such as <!-- layout: columns -->.
+// layout directive, such as <!-- layout: two-content -->.
 func LayoutDirective(line string) (string, bool) {
 	m := directive.FindStringSubmatch(strings.TrimSpace(line))
 	if m == nil {

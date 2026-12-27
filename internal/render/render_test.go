@@ -13,7 +13,7 @@ func TestDemo(t *testing.T) {
 	}
 	r := New()
 	doc := r.Open(string(src), "../../examples")
-	want := []string{"title", "default", "section", "columns", "comparison", "image-right", "picture-with-caption", "image", "quote", "lead", "default", "blank"}
+	want := []string{"title-slide", "title-and-content", "section-header", "two-content", "comparison", "image-right", "picture-with-caption", "image", "quote", "lead", "title-and-content", "blank"}
 	for i, p := range r.Pages(doc) {
 		if p.Layout != want[i] {
 			t.Errorf("slide %d: layout %s, want %s", i+1, p.Layout, want[i])
@@ -75,7 +75,7 @@ func TestStepsAndTransitions(t *testing.T) {
 		t.Errorf("slide 1: %q %v %d", p0.Transition, p0.Duration, p0.Steps)
 	}
 	p := r.Slide(doc.Deck, doc.Theme, 1, "")
-	if p.Transition != "push" || p.Layout != "columns" || p.Steps != 4 {
+	if p.Transition != "push" || p.Layout != "two-content" || p.Steps != 4 {
 		t.Fatalf("slide 2: %q %q %d", p.Transition, p.Layout, p.Steps)
 	}
 	prev := -1

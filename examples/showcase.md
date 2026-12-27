@@ -11,7 +11,7 @@ footer: Every layout, every transition, every build
 ---
 build: no
 notes: |
-  The title layout: chosen by itself for the first slide.
+  The title-slide layout: chosen by itself for the first slide.
   Everything in this deck is set in the front matter of the deck or of a
   slide; the look comes from the theme alone.
 ---
@@ -37,7 +37,7 @@ notes: An agenda. The deck's build is slide, so the items slide in.
 layout: section-header
 transition: push
 build: no
-notes: section-header is the PowerPoint name of the section layout.
+notes: The section-header layout, which a slide with only a heading gets by itself.
 ---
 
 # Text, lists and code
@@ -46,7 +46,7 @@ What a slide can hold
 
 ---
 notes: |
-  The default layout, with every kind of inline text. Nested points get a
+  The title-and-content layout, with every kind of inline text. Nested points get a
   step of their own; the deck's build slides them in.
 ---
 
@@ -125,7 +125,7 @@ notes: |
 | `slide`  | from the left, fading  | lists that tell a story   |
 
 ---
-layout: section
+layout: section-header
 transition: push
 build: no
 ---
@@ -135,7 +135,7 @@ build: no
 ---
 transition: push
 notes: |
-  Two parts, divided by ***, give the columns layout by themselves. The left
+  Two parts, divided by ***, give the two-content layout by themselves. The left
   column builds first, then the right.
 ---
 
@@ -152,7 +152,7 @@ The parts of a slide are divided by a line of `***`.
 - and last
 
 ---
-notes: Three parts give columns-3.
+notes: Three parts give three-content.
 ---
 
 ## Three columns
@@ -231,7 +231,7 @@ notes: Blank has no separate title region; all content is in one large region.
 Use it for a slide that is only a statement, a diagram, or a table.
 
 ---
-layout: section
+layout: section-header
 transition: zoom
 build: no
 ---
@@ -300,7 +300,7 @@ notes: |
 Any slide can have a picture behind it
 
 ---
-layout: section
+layout: section-header
 transition: push
 build: no
 ---

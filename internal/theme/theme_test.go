@@ -3,6 +3,7 @@ package theme
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -12,11 +13,26 @@ func TestBuiltin(t *testing.T) {
 		if len(th.Warnings) > 0 {
 			t.Errorf("%s: %v", name, th.Warnings)
 		}
-		for _, l := range []string{"default", "title", "section", "columns", "image-right", "image", "quote", "blank"} {
+		for _, l := range []string{"title-and-content", "title-slide", "section-header", "two-content", "image-right", "image", "quote", "blank"} {
 			if !th.Has(l) {
 				t.Errorf("%s has no layout %s", name, l)
 			}
 		}
+	}
+}
+
+func TestLayoutGroups(t *testing.T) {
+	th := Parse(`@import "default";
+@layout big extends quote { .body { left: 0; } }
+@layout title-slide { color: red; }`, "")
+	want := []LayoutGroup{
+		{"PowerPoint", []string{"title-slide", "title-and-content", "section-header", "two-content", "comparison", "title-only", "blank", "content-with-caption", "picture-with-caption"}},
+		{"Marp", []string{"image", "image-left", "image-right", "lead"}},
+		{"More", []string{"three-content", "quote"}},
+		{"", []string{"big"}},
+	}
+	if got := th.LayoutGroups(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
 	}
 }
 
@@ -26,6 +42,7 @@ func TestResolve(t *testing.T) {
 h1 { font-size: 40px; }
 .footer { content: "{footer}"; left: 0; }
 @layout base {
+  for: any;
   .body { content: body; left: 10%; }
   .title h1 { color: red; }
 }
@@ -53,10 +70,10 @@ func TestLocalThemeWins(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "dark.css"), []byte(`@import "dark"; @slide { --accent: #ff0000; }`), 0o644)
 	th := Load("dark", dir)
-	if th.Source != filepath.Join(dir, "dark.css") || len(th.Warnings) > 0 || !th.Has("title") {
+	if th.Source != filepath.Join(dir, "dark.css") || len(th.Warnings) > 0 || !th.Has("title-slide") {
 		t.Errorf("source %s, warnings %v", th.Source, th.Warnings)
 	}
-	if v := th.Resolve("default").Vars["--accent"]; v != "#ff0000" {
+	if v := th.Resolve("title-and-content").Vars["--accent"]; v != "#ff0000" {
 		t.Errorf("accent %q", v)
 	}
 }

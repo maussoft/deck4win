@@ -79,7 +79,7 @@ Use `layout: big-number` for a slide with one figure.
 
 .logo { content: url(media/logo.svg); left: 1120px; top: 664px; width: 96px; height: 40px; }
 
-@layout title extends title {
+@layout title-slide {
   background: url(media/title-background.jpg);
 }
 ```

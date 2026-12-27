@@ -68,7 +68,7 @@ other colours and a logo:
   text-align: right;
 }
 
-@layout title {
+@layout title-slide {
   .logo { display: none; }
 }
 ```
@@ -123,7 +123,8 @@ li::marker { color: var(--accent); }
 .footer { content: "{footer}"; left: 64px; bottom: 16px; width: 800px; height: 40px; font-size: 18px; }
 
 /* 6. Layouts: regions, and what goes in them. */
-@layout default {
+@layout title-and-content {
+  for: any;                       /* the slides that get it */
   .title { content: title; left: 64px; top: 40px; width: 1152px; height: 112px; vertical-align: bottom; }
   .body  { content: body;  left: 64px; top: 176px; width: 1152px; height: 476px; }
 }
@@ -198,6 +199,8 @@ other tools need fewer changes; use one of the three.
 | `width`, `height`  | The size of a slide in px (or pt). Default 1280 by 720. Everything is drawn in these units.  |
 | `background` ...   | The background of every slide: see [Backgrounds](#backgrounds).                               |
 | text properties    | The defaults for all text: see [Text properties](#text-properties).                          |
+| `for`              | In a `@layout`: the slides that get the layout when they name none, see [Which slides get a layout](#which-slides-get-a-layout). |
+| `group`            | In a `@layout`: the heading the layout is under in the Layout menu, such as `"Reports"`. It is not inherited with `extends`. Layouts without a group are under the name of the theme. |
 | `transition`       | How slides come in when presenting: `none`, `fade`, `push`, `wipe` or `zoom`, with an optional duration (`fade 0.6s`). In a `@layout`, for the slides of that layout. A deck can override it, see [Animations](decks.md#animations). |
 | `--name`           | Custom properties: see below.                                                                |
 
@@ -319,7 +322,7 @@ can change one property of a region and keep the rest:
 ```css
 .footer { content: "{footer}"; left: 64px; top: 664px; width: 860px; height: 40px; font-size: 18px; }
 .footer { color: #888; }                 /* same region, now grey */
-@layout columns { .footer { width: 500px; } }  /* narrower in one layout */
+@layout two-content { .footer { width: 500px; } }  /* narrower in one layout */
 ```
 
 ## Region content
@@ -401,7 +404,7 @@ layout: the one it names, or one chosen from its content (see
 [Layouts](decks.md#layouts)).
 
 ```css
-@layout columns extends default {
+@layout two-content extends title-and-content {
   .body  { display: none; }
   .left  { content: part 1; left: 64px;  top: 176px; width: 556px; height: 476px; }
   .right { content: part 2; left: 660px; top: 176px; width: 556px; height: 476px; }
@@ -418,7 +421,7 @@ Inside `@layout name { ... }` go:
   layout.
 
 ```css
-@layout title {
+@layout title-slide {
   background: var(--title-background);   /* the slide, in this layout */
   color: var(--title-text);
   --accent: white;                        /* a custom property, in this layout */
@@ -445,7 +448,7 @@ turn. Then the layout's own come on top, merged per region and per
 property.
 
 ```css
-@layout image-left extends default {
+@layout image-left extends title-and-content {
   .body { left: 596px; width: 620px; }    /* the title region stays as it is */
   .images { content: images; left: 64px; top: 176px; width: 492px; height: 476px; }
 }
@@ -455,7 +458,7 @@ property.
   theme.
 - A chain of `extends` is followed to its start; a loop is cut where it
   repeats.
-- Extending a layout that does not exist extends nothing.
+- Extending a layout that does not exist extends nothing, and gives a warning.
 
 ### Names
 
@@ -464,11 +467,40 @@ case-sensitive. Name a layout for what the slide *is*: `agenda`, `team`,
 `big-number`, `code`, not for what it looks like. Then decks keep making
 sense with other themes.
 
-A theme should have the layouts that deck4win chooses on its own:
-`default` (which every theme needs), `title`, `section`, `columns`,
-`columns-3`, `image`, `image-right` and `quote`. When one of the others is
-missing, slides that would get it get `default` (and three parts get
-`columns` when there is no `columns-3`).
+The app shows the name as words: `big-number` is "Big number" in the Layout
+menu.
+
+### Which slides get a layout
+
+The theme decides which layout a slide gets when it names none. A layout
+says what slides it is `for`:
+
+```css
+@layout cover extends title-slide { for: first; }
+@layout four { for: parts-4; }
+@layout statement { for: quote, heading; }
+```
+
+| `for`           | The slides                                                      |
+| --------------- | --------------------------------------------------------------- |
+| `first`         | the first slide of the deck                                     |
+| `heading`       | only a heading                                                  |
+| `parts-3`       | three parts, or any other number                                |
+| `parts`         | two or more parts, when no layout is for that number            |
+| `images`        | only pictures, and perhaps a heading                            |
+| `images-and-text` | pictures and other content                                    |
+| `quote`         | only a quote, and perhaps a heading                             |
+| `any`           | everything that no other layout is for                          |
+
+- A slide is of the first kind in this table that fits it.
+- When two layouts are for the same slides, the last one in the theme wins.
+  So a theme that imports another can take over its slides, as `cover` does
+  above.
+- Every theme needs a layout for `any`. Without one the first layout of the
+  theme is used, with a warning.
+- `for` and `group` are not inherited with `extends`.
+- There are no other rules: a theme without `for` gives every slide the same
+  layout, and a theme that imports `default` gets the choices of `default`.
 
 ### Defining a layout in parts
 
@@ -477,7 +509,7 @@ This is how a theme that imports another changes one of its layouts:
 
 ```css
 @import "default";
-@layout title {
+@layout title-slide {
   .title h1 { font-size: 88px; }
 }
 ```
@@ -536,7 +568,7 @@ outside the layout:
 
 ```css
 .title h1 { color: navy; }
-@layout title {
+@layout title-slide {
   h1 { color: white; }        /* loses: .title h1 is more specific */
   .title h1 { color: white; } /* wins */
 }
@@ -733,7 +765,7 @@ The slide (in `@slide` or a `@layout`) and regions can have a background:
 
 ```css
 @slide { background: #faf7f2; }
-@layout title { background: #0b2a40 url(title.jpg); background-size: cover; }
+@layout title-slide { background: #0b2a40 url(title.jpg); background-size: cover; }
 .band { left: 0; top: 0; width: 16px; height: 100%; background: var(--accent); }
 .card { left: 64px; top: 176px; width: 540px; height: 300px; background: rgba(0, 0, 0, 0.06); border-radius: 12px; }
 ```
@@ -937,28 +969,21 @@ layout:
 
 | Layout        | Regions                                                    |
 | ------------- | ---------------------------------------------------------- |
-| `default`     | `.title`, `.body`                                          |
-| `title`       | `.title`, `.rule`, `.body`, `.info` (no footer and page)   |
-| `section`     | `.title`, `.rule`, `.body`                                 |
-| `columns`     | `.title`, `.left`, `.right`                                |
-| `columns-3`   | `.title`, `.left`, `.middle`, `.right`                     |
+| `title-and-content` | `.title`, `.body`                                          |
+| `title-slide` | `.title`, `.rule`, `.body`, `.info` (no footer and page)   |
+| `section-header` | `.title`, `.rule`, `.body`                                 |
+| `two-content` | `.title`, `.left`, `.right`                                |
+| `three-content` | `.title`, `.left`, `.middle`, `.right`                     |
 | `image-right` | `.title`, `.body`, `.images` (the right half, `object-fit: cover`) |
 | `image-left`  | `.title`, `.body`, `.images` (the left half, `object-fit: cover`)  |
 | `image`       | `.images`, `.title`, `.body` (no footer and page)          |
 | `quote`       | `.title`, `.body`                                          |
 | `blank`       | `.body`                                                    |
-| `comparison`  | as `columns`, with headings in the parts styled            |
+| `comparison`  | as `two-content`, with headings in the parts styled            |
 | `title-only`  | `.title`                                                   |
 | `content-with-caption` | `.title`, `.left` (part 1, the caption), `.right` (part 2) |
 | `picture-with-caption` | `.title`, `.body`, `.images` (no footer)          |
 | `lead`        | `.body`, centered                                          |
-
-A slide may also name a layout by its PowerPoint or Marpit name:
-`title-slide`, `title-and-content` (and `content`), `section-header`,
-`two-content`, `three-content`, `bg`, `bg-left` and `bg-right` give
-`title`, `default`, `section`, `columns`, `columns-3`, `image`,
-`image-left` and `image-right`. A theme that has a layout of such a name
-itself gets that one.
 
 Print the full CSS of a built-in theme with:
 
@@ -1006,41 +1031,48 @@ th { color: var(--accent); }
         font-size: 20px; text-align: right; color: #777; }
 .page p { font-size: 1em; }
 
-@layout default {
+@layout title-and-content {
+  for: any;
   .title { content: title; left: 80px; top: 48px; width: 1120px; height: 120px; vertical-align: bottom; }
   .body  { content: body;  left: 80px; top: 200px; width: 1120px; height: 460px; }
 }
 
-@layout title extends default {
+@layout title-slide extends title-and-content {
+  for: first;
   .page  { display: none; }
   .bar   { left: 80px; top: 420px; width: 200px; height: 12px; background: var(--accent); }
   .title { top: 120px; height: 280px; }
   .body  { top: 460px; height: 200px; color: #aaa; }
 }
 
-@layout section extends default {
+@layout section-header extends title-and-content {
+  for: heading;
   .title { top: 0; height: 100%; vertical-align: middle; }
   .title h1, .title h2 { font-size: 96px; color: var(--accent); }
 }
 
-@layout columns extends default {
+@layout two-content extends title-and-content {
+  for: parts;
   .body  { display: none; }
   .left  { content: part 1; left: 80px;  top: 200px; width: 530px; height: 460px; }
   .right { content: part 2; left: 670px; top: 200px; width: 530px; height: 460px; }
 }
 
-@layout image-right extends default {
+@layout image-right extends title-and-content {
+  for: images-and-text;
   .body   { width: 600px; }
   .images { content: images; left: 720px; top: 200px; width: 480px; height: 460px; }
 }
 
 @layout image {
+  for: images;
   .images { content: images; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
   .title  { content: title; left: 0; bottom: 0; width: 100%; height: 140px; padding: 24px 80px;
             background: rgba(0, 0, 0, 0.6); vertical-align: middle; }
 }
 
-@layout quote extends default {
+@layout quote extends title-and-content {
+  for: quote;
   .body { left: 160px; width: 960px; vertical-align: middle; text-align: center; }
   blockquote { border-left: none; padding: 0; font-size: 48px; }
 }
@@ -1099,6 +1131,7 @@ Every property deck4win reads, and where:
 | `margin`, `margin-top`, `margin-bottom` |             |        | ✓       |
 | `background`, `background-color`| ✓                   | ✓      | ✓ (colour only) |
 | `background-image`, `background-size` | ✓             | ✓      |         |
+| `for`, `group`                  | `@layout` only      |        |         |
 | `transition`                    | ✓                   |        |         |
 | `border-radius`                 |                     | ✓      | ✓       |
 | `border-left`, `border-bottom`, `-color` |            |        | ✓       |

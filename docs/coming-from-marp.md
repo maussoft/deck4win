@@ -33,7 +33,7 @@ are published at [marpit.marp.app](https://marpit.marp.app/).
 | Page numbers | `paginate` directive, styled with `section::after` [^dir] [^theme] | a region with `content: "{page} / {pages}"` |
 | Per-slide look | `class`, `backgroundColor`, `color`, `style` ... [^dir] | a layout of the theme, named on the slide |
 | Picture size | `![w:200 h:100](x.png)` [^img] | decided by the layout |
-| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)` [^img] | the `image`, `image-left` and `image-right` layouts (also named `bg`, `bg-left`, `bg-right`), which cover their half edge to edge |
+| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)` [^img] | the `image`, `image-left` and `image-right` layouts, which cover their half edge to edge |
 | Picture filters | `![sepia blur:5px](x.png)` [^img] | no |
 | Lists appearing one by one | `*` bullets [^frag] | the same: `*` bullets and `1)` numbers build; or `build: yes` |
 | Transitions | `transition` directive, in Marp CLI | `transition: fade` in the front matter, a slide's or the deck's |
@@ -95,7 +95,7 @@ directives do.
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `theme: name`                            | `theme: name` in the front matter, with a deck4win theme of that name                               |
 | `paginate: true`                         | remove; the theme shows page numbers (the built-in themes do)                                      |
-| `_paginate: false` / `skip` on a slide   | `numbering: hide` / `skip` in the slide's front matter; the `title` layout leaves the number out anyway |
+| `_paginate: false` / `skip` on a slide   | `numbering: hide` / `skip` in the slide's front matter; the `title-slide` layout leaves the number out anyway |
 | `header: text`, `footer: text`           | `header:` and `footer:` in the front matter, and in a slide's to change them for that slide        |
 | `backgroundImage: url(x.jpg)`            | `background: x.jpg`, in the front matter or a slide's                                              |
 | `lang: nl`                               | `lang: nl` in the front matter                                                                      |
@@ -134,7 +134,7 @@ where a picture goes and how large it is:
 | `![w:300](chart.png)`                   | `![Revenue chart](chart.png)`; the layout sizes it                                   |
 | `![bg](photo.jpg)` with a heading       | the picture alone on the slide gets the `image` layout: full slide, heading on a band |
 | `![bg right](photo.jpg)` with text      | text and a picture get the `image-right` layout: the picture covers the right half   |
-| `![bg left](photo.jpg)` with text       | `layout: bg-left` (or `image-left`) in the slide's front matter                      |
+| `![bg left](photo.jpg)` with text       | `layout: image-left` in the slide's front matter                      |
 | `![bg](texture.png)` as decoration      | a `background: url(texture.png)` in the theme, on a layout                            |
 | `![sepia](photo.jpg)`                   | edit the picture                                                                     |
 

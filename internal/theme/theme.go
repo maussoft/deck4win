@@ -139,6 +139,7 @@ func Load(name, deckDir string) *Theme {
 	}
 	t.Source = ref
 	t.include(ref)
+	t.check()
 	return t
 }
 
@@ -146,6 +147,7 @@ func Load(name, deckDir string) *Theme {
 func Parse(css, dir string) *Theme {
 	t := &Theme{Name: "theme", layouts: map[string]*layoutDef{}, slide: Decls{}, loading: map[string]bool{}}
 	t.build(css, filepath.Join(dir, "theme.css"))
+	t.check()
 	return t
 }
 
@@ -312,7 +314,13 @@ func (t *Theme) layoutNode(n node, src string) {
 			decls = append(decls, c)
 		}
 	}
-	l.slide.merge(t.decls(decls, src))
+	d := t.decls(decls, src)
+	for _, k := range words(d["for"]) {
+		if !forKind.MatchString(k) {
+			t.warn(src, n.line, "@layout "+name+": unknown slides in for: "+k)
+		}
+	}
+	l.slide.merge(d)
 }
 
 // ruleNode reads a rule: a region, an element or a region and an element.
@@ -383,6 +391,31 @@ func absURLs(v, src string) string {
 // Layouts lists the names of the theme's layouts, in the theme's order.
 func (t *Theme) Layouts() []string { return append([]string(nil), t.order...) }
 
+// LayoutGroup is layouts that belong together in a menu.
+type LayoutGroup struct {
+	Name    string // "" for layouts without a group
+	Layouts []string
+}
+
+// LayoutGroups returns the layouts by their group property, which a layout
+// does not get from the one it extends. The groups and the layouts in them
+// are in the theme's order.
+func (t *Theme) LayoutGroups() []LayoutGroup {
+	var out []LayoutGroup
+	at := map[string]int{}
+	for _, n := range t.order {
+		g := strings.TrimSpace(unquote(strings.TrimSpace(t.layouts[n].slide["group"])))
+		i, ok := at[g]
+		if !ok {
+			i = len(out)
+			at[g] = i
+			out = append(out, LayoutGroup{Name: g})
+		}
+		out[i].Layouts = append(out[i].Layouts, n)
+	}
+	return out
+}
+
 // Has tells whether the theme has a layout.
 func (t *Theme) Has(name string) bool { return t.layouts[name] != nil }
 
@@ -449,6 +482,9 @@ func (t *Theme) Resolve(name string) *Layout {
 	out.Regions = regions
 	return out
 }
+
+// Rules lists the rules for elements in the layout, the later ones winning.
+func (l *Layout) Rules() []Rule { return l.rules }
 
 // Element returns the declarations for an element in a region: the rules
 // for the element anywhere, then those for the element in the region, the

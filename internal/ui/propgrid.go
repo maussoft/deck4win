@@ -33,8 +33,10 @@ const (
 // section.
 type prop struct {
 	key, name, help string
-	choices         func() []string // nil for text
-	required        bool            // no empty value: no default
+	choices         func() []string       // nil for text
+	required        bool                  // no empty value: no default
+	show            func(v string) string // how a value is shown, nil for as it is
+	pick            func(at win.POINT)    // shows a menu to choose from, instead of a list
 }
 
 type propGrid struct {
@@ -202,6 +204,14 @@ func (g *propGrid) beginEdit(r int) {
 	g.sel, g.editing = r, r
 	p := g.props[r]
 	rc := g.rowRect(r)
+	if p.pick != nil {
+		g.editing = -1
+		invalidate(g.Hwnd())
+		at := win.POINT{X: g.split() + 1, Y: rc.Bottom}
+		g.Hwnd().ClientToScreenPt(&at)
+		p.pick(at)
+		return
+	}
 	x, w := g.split()+1, rc.Right-g.split()-1
 	parent := g.Hwnd()
 	if p.choices != nil {
@@ -358,8 +368,11 @@ func (g *propGrid) paint() {
 				v = "(default)"
 			}
 		}
+		if p.show != nil {
+			v = p.show(v)
+		}
 		drawText(hdc, v, value, single, c)
-		if p.choices != nil {
+		if p.choices != nil || p.pick != nil {
 			arrow := win.RECT{Left: rc.Right - px(18), Top: row.Top, Right: rc.Right - px(4), Bottom: row.Bottom}
 			drawText(hdc, "▾", arrow, single|0x0001, colors.textDim) // DT_CENTER
 		}

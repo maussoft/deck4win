@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/maussoft/deck4win/internal/icons"
+	"github.com/maussoft/deck4win/internal/render"
 	"github.com/rodrigocfd/windigo/win"
 )
 
@@ -214,6 +215,37 @@ func trackLeave(h win.HWND) {
 }
 
 func colorref(r, g, b uint8) uint32 { return uint32(r) | uint32(g)<<8 | uint32(b)<<16 }
+
+// menuItemInfo is MENUITEMINFOW.
+type menuItemInfo struct {
+	size, mask, kind, state, id uint32
+	submenu, checked, unchecked uintptr
+	data, text                  uintptr
+	textLen                     uint32
+	bitmap                      uintptr
+}
+
+// pageBitmap makes a bitmap of a page with a border, for a menu item.
+func pageBitmap(p *render.Page, w, h int, border uint32) uintptr {
+	d := renderDIB(p, w, h)
+	if d == nil {
+		return 0
+	}
+	bmp, pix := newDIB(w, h)
+	if bmp == 0 {
+		return 0
+	}
+	copy(pix, d.pix)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if x == 0 || y == 0 || x == w-1 || y == h-1 {
+				i := (y*w + x) * 4
+				pix[i], pix[i+1], pix[i+2] = byte(border>>16), byte(border>>8), byte(border)
+			}
+		}
+	}
+	return bmp
+}
 
 // swatchBitmap makes a small bitmap of a colour for a menu item.
 func swatchBitmap(c uint32, w, h int, border uint32) uintptr {

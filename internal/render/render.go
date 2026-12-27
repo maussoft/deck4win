@@ -42,51 +42,23 @@ func (r *Renderer) Prepare(th *theme.Theme) []string {
 	return warnings
 }
 
-// LayoutAliases are the names PowerPoint and Marpit give to layouts of
-// the built-in themes. A theme's own layout of such a name wins.
-var LayoutAliases = map[string]string{
-	"title-slide":       "title",
-	"title-and-content": "default",
-	"content":           "default",
-	"section-header":    "section",
-	"two-content":       "columns",
-	"three-content":     "columns-3",
-	"bg":                "image",
-	"bg-left":           "image-left",
-	"bg-right":          "image-right",
+// ChooseLayout returns the layout of a slide: the one it names, or the one
+// the theme has for slides with such content. A name the theme does not
+// have gives the theme's layout for any slide, and a warning.
+func ChooseLayout(d *deck.Deck, th *theme.Theme, i int) (string, string) {
+	if name := d.Slides[i].Layout; name != "" {
+		if th.Has(name) {
+			return name, ""
+		}
+		return th.LayoutFor(), fmt.Sprintf("slide %d: the theme has no layout %q", i+1, name)
+	}
+	return th.LayoutFor(slideKinds(d, i)...), ""
 }
 
-// ChooseLayout returns the layout of a slide: the one it names, or one
-// that fits its content:
-//
-//   - the first slide: title
-//   - only a heading: section
-//   - only a quote (and a heading): quote
-//   - pictures and nothing else but a heading: image
-//   - pictures and text: image-right
-//   - parts (divided by *** or ___): columns, or columns-3 for three
-//   - anything else: default
-//
-// A name the theme does not have falls back to default.
-func ChooseLayout(d *deck.Deck, th *theme.Theme, i int) (string, string) {
+// slideKinds tells what is on a slide, in the words of the for property of
+// layouts, the most specific one first.
+func slideKinds(d *deck.Deck, i int) []string {
 	s := d.Slides[i]
-	if s.Layout != "" {
-		if th.Has(s.Layout) {
-			return s.Layout, ""
-		}
-		if a := LayoutAliases[s.Layout]; a != "" && th.Has(a) {
-			return a, ""
-		}
-		return "default", fmt.Sprintf("slide %d: the theme has no layout %q", i+1, s.Layout)
-	}
-	pick := func(names ...string) string {
-		for _, n := range names {
-			if th.Has(n) {
-				return n
-			}
-		}
-		return "default"
-	}
 	blocks := s.Blocks
 	if len(blocks) > 0 {
 		if _, ok := blocks[0].(*deck.Heading); ok {
@@ -108,21 +80,19 @@ func ChooseLayout(d *deck.Deck, th *theme.Theme, i int) (string, string) {
 	parts := len(deck.Parts(blocks))
 	switch {
 	case i == 0:
-		return pick("title"), ""
+		return []string{theme.ForFirst}
 	case len(blocks) == 0 && len(s.Blocks) == 1:
-		return pick("section"), ""
-	case parts == 3:
-		return pick("columns-3", "columns"), ""
+		return []string{theme.ForHeading}
 	case parts >= 2:
-		return pick("columns"), ""
+		return []string{theme.ForParts + "-" + strconv.Itoa(parts), theme.ForParts}
 	case images > 0 && others == 0 && quotes == 0:
-		return pick("image"), ""
+		return []string{theme.ForImages}
 	case images > 0:
-		return pick("image-right"), ""
+		return []string{theme.ForImagesText}
 	case quotes == 1 && others == 0:
-		return pick("quote"), ""
+		return []string{theme.ForQuote}
 	}
-	return "default", ""
+	return nil
 }
 
 // Slide lays out slide i of a deck with a theme; dir is the deck's folder,

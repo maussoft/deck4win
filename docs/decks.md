@@ -188,7 +188,7 @@ allowed; spaces before them are not.
 
 ### The first slide
 
-The first slide is the title slide: the theme gives it the `title` layout
+The first slide is the title slide: the theme gives it the `title-slide` layout
 (unless it names another one). A title slide typically holds a `#` heading
 and a subtitle; the theme adds the author and the date from the front
 matter.
@@ -287,14 +287,14 @@ Ship the new one.
 - Half the size
 ```
 
-- With two parts the slide gets the `columns` layout, with three parts
-  `columns-3`, unless it [names a layout](#naming-a-layout).
+- With two parts the slide gets the `two-content` layout, with three parts
+  `three-content`, unless it [names a layout](#naming-a-layout).
 - The heading at the top of the slide is not in a part: it is the title of
   the whole slide.
 - A layout shows as many parts as it has part regions. Parts beyond that
-  join the last one: four parts in `columns` show as part 1 on the left and
+  join the last one: four parts in `two-content` show as part 1 on the left and
   parts 2, 3 and 4 below each other on the right.
-- In a layout without part regions (such as `default`), the parts are shown
+- In a layout without part regions (such as `title-and-content`), the parts are shown
   below each other, as one body.
 - `---` cannot be used for parts, it is the slide break. `- - -` and
   `* * *` (with spaces) are thematic breaks too, and so are parts.
@@ -310,27 +310,26 @@ deck never says where things go; it only says what they are.
 
 ### The automatic choice
 
-Without a directive, deck4win picks a layout from the content of the slide.
+Without a directive, the theme picks a layout from the content of the slide
+(see [Which slides get a layout](themes.md#which-slides-get-a-layout)). This
+is what the built-in themes do.
 The rules are tried in this order, and the first one that matches wins:
 
 | Order | The slide                                                          | Layout        |
 | ----- | ------------------------------------------------------------------ | ------------- |
-| 1     | is the first slide                                                 | `title`       |
-| 2     | has only a heading (of any level)                                  | `section`     |
-| 3     | has three parts                                                    | `columns-3`   |
-| 4     | has two or more parts                                              | `columns`     |
+| 1     | is the first slide                                                 | `title-slide` |
+| 2     | has only a heading (of any level)                                  | `section-header` |
+| 3     | has three parts                                                    | `three-content` |
+| 4     | has two or more parts                                              | `two-content` |
 | 5     | has pictures, and besides a heading nothing else                   | `image`       |
 | 6     | has pictures and other content                                     | `image-right` |
 | 7     | has one quote, and besides a heading nothing else                  | `quote`       |
-| 8     | anything else                                                      | `default`     |
+| 8     | anything else                                                      | `title-and-content` |
 
 "Pictures" are [pictures on a paragraph of their own](#pictures), at the
 top level of the slide. Speaker notes do not count as content.
 
-When the theme does not have the chosen layout, `default` is used (a theme
-without `columns-3` falls back to `columns` for three parts first). Every
-theme should have a `default` layout; the built-in themes have all of the
-above, plus `image-left` and `blank`.
+Another theme may choose otherwise: its layouts say what slides they are for.
 
 ### Naming a layout
 
@@ -350,7 +349,7 @@ Five minutes from the station.
 
 - `layout` and the name are not case-sensitive. Names consist of letters,
   digits, `-` and `_`.
-- A name the theme does not have gives the `default` layout and a warning.
+- A name the theme does not have gives the layout the theme has for any slide, and a warning.
 - The name is the only thing a deck says about the look of a slide. It
   names a layout of the theme; it cannot describe one. Change the theme,
   and the slide gets the new theme's layout of that name.
@@ -358,34 +357,39 @@ Five minutes from the station.
   anywhere on the slide. The meta wins over the comment.
 
 In the app, the Layout button in the toolbar (and Slide, Layout) shows the
-layout of the current slide and lists the theme's layouts. Picking one
-writes `layout:` in the slide meta; picking Automatic removes it.
+layout of the current slide and lists the theme's layouts, each with a small
+picture of its regions and colours. The theme also decides the order and the
+headings they are under. Picking one writes `layout:` in the slide meta;
+picking Automatic removes it.
 
 ### The layouts of the built-in themes
 
-The built-in themes have the default layouts of PowerPoint and the slide
-types of Marpit. A slide may use either name.
+The built-in themes have the layouts of PowerPoint, by the same names, and
+the slide types of Marp.
 
-| Layout                 | Also named                              | What it shows                                                                      |
-| ---------------------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
-| `title`                | `title-slide` (PowerPoint: Title Slide) | The title of the deck: heading, subtitle, author and date, on the accent colour.   |
-| `default`              | `title-and-content`, `content`          | A heading and the content below it.                                                |
-| `section`              | `section-header`                        | The start of a section: a large centered heading, with optional text below it.     |
-| `columns`              | `two-content`                           | A heading and two parts side by side.                                              |
-| `columns-3`            | `three-content`                         | A heading and three parts side by side.                                            |
-| `comparison`           | (PowerPoint: Comparison)                | Two parts side by side, each starting with its own `###` heading.                  |
-| `title-only`           | (PowerPoint: Title Only)                | Only the heading; other content is left out.                                       |
-| `blank`                | (PowerPoint: Blank)                     | All content in one large region, without a separate title.                         |
-| `content-with-caption` | (PowerPoint: Content with Caption)      | The heading and part 1 small on the left, part 2 large on the right.               |
-| `picture-with-caption` | (PowerPoint: Picture with Caption)      | The heading and text on the left, the pictures covering the rest.                  |
-| `image`                | `bg` (Marpit: `![bg]`)                  | The pictures covering the slide, with the heading on a dark band at the bottom.    |
-| `image-right`          | `bg-right` (Marpit: `![bg right]`)      | The heading and text on the left, the pictures covering the right half.            |
-| `image-left`           | `bg-left` (Marpit: `![bg left]`)        | The pictures covering the left half, the heading and text on the right.            |
-| `lead`                 | (Marpit: `class: lead`)                 | All content centered on the slide.                                                 |
-| `quote`                |                                         | A quote, large and centered.                                                       |
+| Layout                 | What it shows                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| **PowerPoint**         |                                                                                  |
+| `title-slide`          | The title of the deck: heading, subtitle, author and date, on the accent colour. |
+| `title-and-content`    | A heading and the content below it.                                              |
+| `section-header`       | The start of a section: a large centered heading, with optional text below it.   |
+| `two-content`          | A heading and two parts side by side.                                            |
+| `comparison`           | Two parts side by side, each starting with its own `###` heading.                |
+| `title-only`           | Only the heading; other content is left out.                                     |
+| `blank`                | All content in one large region, without a separate title.                       |
+| `content-with-caption` | The heading and part 1 small on the left, part 2 large on the right.             |
+| `picture-with-caption` | The heading and text on the left, the pictures covering the rest.                |
+| **Marp**               |                                                                                  |
+| `image`                | `![bg]`: the pictures covering the slide, with the heading on a dark band.       |
+| `image-left`           | `![bg left]`: the pictures covering the left half, the text on the right.        |
+| `image-right`          | `![bg right]`: the text on the left, the pictures covering the right half.       |
+| `lead`                 | `class: lead`: all content centered on the slide.                                |
+| **More**               |                                                                                  |
+| `three-content`        | A heading and three parts side by side.                                          |
+| `quote`                | A quote, large and centered.                                                     |
 
-All but `title`, `image` and `picture-with-caption` show the footer, and
-all but `title` and `image` the slide number. Pictures in the `image`
+All but `title-slide`, `image` and `picture-with-caption` show the footer, and
+all but `title-slide` and `image` the slide number. Pictures in the `image`
 layouts and `picture-with-caption` cover their region edge to edge, cut off
 where they do not fit, as Marpit's background pictures do.
 
@@ -574,8 +578,8 @@ func main() {
 ```markdown
 | Layout    | Chosen when      |   Regions |
 | --------- | :--------------: | --------: |
-| title     | the first slide  |         3 |
-| columns   | two parts        |         3 |
+| quote     | only a quote     |         2 |
+| blank     | never            |         1 |
 ```
 
 - The colons in the second line set the alignment of a column: `:---`

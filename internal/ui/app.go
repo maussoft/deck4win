@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,16 +107,17 @@ const (
 
 // App is the main window with its deck.
 type App struct {
-	wnd     *ui.Main
-	tb      *Toolbar
-	ed      *Editor
-	pv      *Preview
-	sm      *slideMode
-	sb      *StatusBar
-	cfg     *config.Settings
-	cfgDir  string
-	demo    bool // a made-up deck, and no settings are kept
-	version string
+	wnd        *ui.Main
+	tb         *Toolbar
+	ed         *Editor
+	pv         *Preview
+	sm         *slideMode
+	sb         *StatusBar
+	cfg        *config.Settings
+	cfgDir     string
+	layoutBmps []uintptr // the pictures in the last layout menu
+	demo       bool      // a made-up deck, and no settings are kept
+	version    string
 
 	path  string // empty for a new deck
 	crlf  bool   // the file has Windows line ends
@@ -413,9 +415,9 @@ func (a *App) command(id uint16) {
 	case cmdExit:
 		a.wnd.Hwnd().PostMessage(co.WM_CLOSE, 0, 0)
 	case cmdUndo:
-		a.ed.Undo()
+		a.undoDeck(a.ed.Undo)
 	case cmdRedo:
-		a.ed.Redo()
+		a.undoDeck(a.ed.Redo)
 	case cmdCut:
 		a.ed.Cut()
 	case cmdCopy:
@@ -439,32 +441,13 @@ func (a *App) command(id uint16) {
 		a.reparse()
 		a.goToSlide(a.slide + 1)
 	case cmdDuplicateSlide:
-		a.slideOp(func(d *deck.Document, i int) int {
-			c := *d.Slides[i]
-			c.Parts = append([]string(nil), c.Parts...)
-			d.Slides = append(d.Slides[:i+1], append([]*deck.SlideDoc{&c}, d.Slides[i+1:]...)...)
-			return i + 1
-		})
+		a.slideOp(func(d *deck.Document, sel []int) []int { return d.CopySlides(sel, sel[len(sel)-1]+1) })
 	case cmdDeleteSlide:
-		a.slideOp(func(d *deck.Document, i int) int {
-			if len(d.Slides) < 2 {
-				return -1
-			}
-			d.Slides = append(d.Slides[:i], d.Slides[i+1:]...)
-			return min(i, len(d.Slides)-1)
-		})
-	case cmdMoveSlideUp, cmdMoveSlideDown:
-		a.slideOp(func(d *deck.Document, i int) int {
-			j := i - 1
-			if id == cmdMoveSlideDown {
-				j = i + 1
-			}
-			if j < 0 || j >= len(d.Slides) {
-				return -1
-			}
-			d.Slides[i], d.Slides[j] = d.Slides[j], d.Slides[i]
-			return j
-		})
+		a.slideOp(func(d *deck.Document, sel []int) []int { return d.DeleteSlides(sel) })
+	case cmdMoveSlideUp:
+		a.slideOp(func(d *deck.Document, sel []int) []int { return d.ShiftSlides(sel, -1) })
+	case cmdMoveSlideDown:
+		a.slideOp(func(d *deck.Document, sel []int) []int { return d.ShiftSlides(sel, 1) })
 	case cmdFirstSlide:
 		a.goToSlide(0)
 	case cmdLastSlide:
@@ -531,25 +514,39 @@ func (a *App) setDeckMeta(key, value string) {
 	a.goToSlide(a.slide)
 }
 
-// slideOp changes the order of the slides: op changes the deck as a
-// document and returns the slide to show, or -1 to change nothing. The
-// whole change is one undo step.
-func (a *App) slideOp(op func(d *deck.Document, i int) int) {
+// slideOp changes the selected slides: op changes the deck as a document
+// and returns the slides to select, or nil to change nothing. The whole
+// change is one undo step.
+func (a *App) slideOp(op func(d *deck.Document, sel []int) []int) {
 	a.reparse()
 	d := deck.ParseDocument(a.text)
-	if len(d.Slides) == 0 {
+	sel := slices.Clone(a.sm.drawer.selected())
+	if len(sel) == 0 || sel[len(sel)-1] >= len(d.Slides) {
 		return
 	}
-	i := max(0, min(a.slide, len(d.Slides)-1))
-	j := op(d, i)
-	if j < 0 {
+	k := max(0, slices.Index(sel, a.slide))
+	now := op(d, sel)
+	if len(now) == 0 {
 		return
 	}
 	a.ed.SetSelection(0, a.ed.TextLength())
 	a.ed.ReplaceSelection(strings.ReplaceAll(d.Format(), "\n", "\r"))
 	a.reparse()
 	a.sm.loaded = -1
-	a.goToSlide(j)
+	// The slide that was shown stays the one that is shown.
+	cur := now[min(k, len(now)-1)]
+	a.goToSlide(cur)
+	a.sm.drawer.selectSlides(now, cur, cur)
+}
+
+// undoDeck undoes or redoes a change of the deck, such as moving slides.
+func (a *App) undoDeck(undo func()) {
+	i := a.slide
+	undo()
+	a.reparse()
+	a.sm.loaded = -1
+	a.sm.drawer.sel = slideSelection{} // other slides may be there now
+	a.goToSlide(i)
 }
 
 // ---- the deck ----
@@ -611,12 +608,12 @@ func (a *App) updateStatus(page *render.Page) {
 	a.tb.SetLabel(cmdThemeMenu, themeName)
 	parts := []string{fmt.Sprintf("Slide %d of %d", a.slide+1, n)}
 	if page != nil {
-		layout := page.Layout
+		layout := theme.LayoutTitle(page.Layout)
+		a.tb.SetLabel(cmdLayoutMenu, layout)
 		if a.doc.Deck.Slides[a.slide].Layout == "" {
 			layout += " (automatic)"
 		}
 		parts = append(parts, "Layout: "+layout)
-		a.tb.SetLabel(cmdLayoutMenu, page.Layout)
 	}
 	parts = append(parts, "Theme: "+themeName)
 	var warnings []string
@@ -726,6 +723,20 @@ func (a *App) setTheme(name string) {
 		a.replaceLines(0, 0, "---\ntheme: "+name+"\n---\n\n")
 	}
 	a.reparse()
+}
+
+// setLayouts names a layout for all selected slides.
+func (a *App) setLayouts(name string) {
+	if len(a.sm.drawer.selected()) < 2 {
+		a.setLayout(name)
+		return
+	}
+	a.slideOp(func(d *deck.Document, sel []int) []int {
+		for _, i := range sel {
+			d.Slides[i].Meta.Layout = name
+		}
+		return sel
+	})
 }
 
 // setLayout names a layout in the front matter of the current slide; ""
@@ -1110,17 +1121,86 @@ func (a *App) layoutMenu() win.HMENU {
 		return m
 	}
 	auto, _ := render.ChooseLayout(a.doc.Deck, a.doc.Theme, a.slide)
+	// The pictures of the menu before this one, which is gone by now.
+	for _, b := range a.layoutBmps {
+		procDeleteObject.Call(b)
+	}
+	a.layoutBmps = a.layoutBmps[:0]
 	explicit := a.doc.Deck.Slides[a.slide].Layout
 	if explicit != "" {
 		auto, _ = render.ChooseLayout(&deck.Deck{Meta: a.doc.Deck.Meta, Slides: withoutLayout(a.doc.Deck.Slides, a.slide)}, a.doc.Theme, a.slide)
 	}
-	items(m, menuLayout, "&Automatic ("+menuText(auto)+")", nil)
+	items(m, menuLayout, "&Automatic ("+menuText(theme.LayoutTitle(auto))+")", nil)
 	m.CheckMenuItemByCmd(explicit == "", menuLayout)
+	a.layoutPicture(m, menuLayout, auto, false)
+	ids := map[string]int{}
 	for i, n := range a.doc.Theme.Layouts() {
-		items(m, menuLayout+1+i, menuText(n))
-		m.CheckMenuItemByCmd(n == explicit, uint16(menuLayout+1+i))
+		ids[n] = menuLayout + 1 + i
+	}
+	// Columns, as the pictures make the items high: a group starts a new
+	// one when the column is long enough, and a long group is divided.
+	const enough, most = 8, 12
+	groups := a.doc.Theme.LayoutGroups()
+	rows := 1 // the automatic choice
+	for g, group := range groups {
+		column := rows >= enough
+		if column {
+			rows = 0
+		}
+		if len(groups) > 1 || group.Name != "" {
+			name := group.Name
+			if name == "" {
+				name = a.doc.Theme.Name // layouts of a theme of the user
+			}
+			flags := uintptr(mfString | mfGrayed)
+			if column {
+				flags |= 0x40 // MF_MENUBREAK
+				column = false
+			} else if g > 0 {
+				items(m, nil)
+			}
+			appendMenu(m, flags, 0, menuText(name))
+		}
+		for _, n := range group.Layouts {
+			if rows >= most {
+				column, rows = true, 0
+			}
+			id := ids[n]
+			items(m, id, menuText(theme.LayoutTitle(n)))
+			m.CheckMenuItemByCmd(n == explicit, uint16(id))
+			a.layoutPicture(m, id, n, column)
+			column = false
+			rows++
+		}
 	}
 	return m
+}
+
+// layoutPicture puts the picture of a layout in a menu item, which starts
+// a new column of the menu when column is set.
+func (a *App) layoutPicture(m win.HMENU, id int, name string, column bool) {
+	mi := menuItemInfo{mask: 0x80} // MIIM_BITMAP
+	mi.size = uint32(unsafe.Sizeof(mi))
+	if page := a.r.LayoutPicture(a.doc.Theme, name); page.W > 0 && page.H > 0 {
+		w := int(px(64))
+		mi.bitmap = pageBitmap(page, w, max(1, min(2*w, int(float64(w)*page.H/page.W+0.5))), colors.barLine)
+	}
+	if mi.bitmap != 0 {
+		a.layoutBmps = append(a.layoutBmps, mi.bitmap)
+	}
+	if column {
+		mi.mask |= 0x100 // MIIM_FTYPE
+		mi.kind = 0x40   // MFT_MENUBREAK
+	}
+	procSetMenuItemInfoW.Call(uintptr(m), uintptr(id), 0, uintptr(unsafe.Pointer(&mi)))
+}
+
+// pickLayout shows the layout menu for the property grid.
+func (a *App) pickLayout(at win.POINT) {
+	a.reparse()
+	m := a.layoutMenu()
+	defer m.DestroyMenu()
+	a.choose(a.popup(m, at))
 }
 
 // withoutLayout is slides with slide i's layout name left out.
@@ -1139,11 +1219,11 @@ func (a *App) choose(r uint16) {
 	case r >= menuTheme && int(r-menuTheme) < len(a.themes):
 		a.setTheme(a.themes[r-menuTheme])
 	case r == menuLayout:
-		a.setLayout("")
+		a.setLayouts("")
 	case r > menuLayout && r < menuLayout+0x100:
 		layouts := a.doc.Theme.Layouts()
 		if i := int(r - menuLayout - 1); i < len(layouts) {
-			a.setLayout(layouts[i])
+			a.setLayouts(layouts[i])
 		}
 	default:
 		a.command(r)
@@ -1231,12 +1311,18 @@ func (a *App) contextMenu(pt win.POINT) {
 // slideItems adds the commands on the current slide to a menu.
 func (a *App) slideItems(m win.HMENU) {
 	n := len(a.doc.Deck.Slides)
-	items(m, cmdNewSlide, "&New slide\tCtrl+Enter", cmdDuplicateSlide, "&Duplicate slide\tCtrl+Shift+D",
-		cmdDeleteSlide, "Dele&te slide\tDel", nil,
+	sel := a.sm.drawer.selected()
+	slide := "slide"
+	if len(sel) > 1 {
+		slide = "slides"
+	}
+	items(m, cmdNewSlide, "&New slide\tCtrl+Enter", cmdDuplicateSlide, "&Duplicate "+slide+"\tCtrl+Shift+D",
+		cmdDeleteSlide, "Dele&te "+slide+"\tDel", nil,
 		cmdMoveSlideUp, "Move &up\tCtrl+Up", cmdMoveSlideDown, "Move do&wn\tCtrl+Down")
-	enableItems(m, n > 1, cmdDeleteSlide)
-	enableItems(m, a.slide > 0, cmdMoveSlideUp)
-	enableItems(m, a.slide < n-1, cmdMoveSlideDown)
+	enableItems(m, n > len(sel), cmdDeleteSlide)
+	// There is room when the selection is not all at that end already.
+	enableItems(m, len(sel) > 0 && sel[len(sel)-1] >= len(sel), cmdMoveSlideUp)
+	enableItems(m, len(sel) > 0 && sel[0] < n-len(sel), cmdMoveSlideDown)
 	enableItems(m, n > 0, cmdDuplicateSlide)
 }
 

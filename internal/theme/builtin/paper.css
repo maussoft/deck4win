@@ -26,7 +26,7 @@ blockquote { border-left: 4px solid var(--accent); }
 
 .band { left: 0; top: 0; width: 16px; height: 100%; background: var(--accent); }
 
-@layout title {
+@layout title-slide {
   .band { width: 32px; }
   .title h1, .title h2 { font-size: 76px; font-weight: 400; }
 }

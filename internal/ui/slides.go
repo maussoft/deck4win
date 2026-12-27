@@ -22,6 +22,7 @@ import (
 	"github.com/maussoft/deck4win/internal/deck"
 	"github.com/maussoft/deck4win/internal/doc"
 	"github.com/maussoft/deck4win/internal/render"
+	"github.com/maussoft/deck4win/internal/theme"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -58,11 +59,11 @@ func (sm *slideMode) slideProps() []prop {
 	return []prop{
 		{name: "Slide"},
 		{key: "layout", name: "Layout", help: "How the slide is laid out, from the layouts of the theme. Default: chosen from what is on the slide.",
-			choices: func() []string {
-				if d := sm.a.doc; d != nil && d.Theme != nil {
-					return d.Theme.Layouts()
-				}
-				return nil
+			show: theme.LayoutTitle,
+			pick: func(at win.POINT) {
+				sm.commit()
+				sm.a.pickLayout(at)
+				sm.slideShown(sm.a.slide)
 			}},
 		{key: "columns", name: "Columns", help: "The number of columns of content. Fewer joins the text of the last column to the one before it.",
 			choices: list("1", "2", "3", "4", "5", "6"), required: true},
@@ -420,12 +421,6 @@ func (sm *slideMode) propChanged(key, value string) {
 		fmt.Sscan(value, &n)
 		sm.setColumns(n)
 		return
-	case "layout":
-		// The layout menu's way, which also takes layout comments away.
-		sm.commit()
-		sm.a.setLayout(value)
-		sm.slideShown(sm.a.slide)
-		return
 	case "transition":
 		if firstWord(sm.meta.Transition) != value {
 			sm.meta.Transition = value // a duration it had stays when the name does
@@ -592,6 +587,17 @@ func (sm *slideMode) format(id uint16) {
 func (sm *slideMode) edit(id uint16) bool {
 	focus, _, _ := procGetFocus.Call()
 	h := win.HWND(focus)
+	if h == sm.drawer.Hwnd() {
+		// The slides themselves: undo takes back a move, not typing.
+		switch id {
+		case cmdUndo, cmdRedo:
+			sm.commit()
+			return false
+		case cmdSelectAll:
+			sm.drawer.selectAll()
+			return true
+		}
+	}
 	mine := false
 	for _, c := range []win.HWND{sm.title, sm.notes} {
 		mine = mine || h == c
@@ -632,6 +638,8 @@ type drawer struct {
 	sm     *slideMode
 	scroll int32
 	thumbs map[int]thumb
+	sel    slideSelection
+	drag   slideDrag
 }
 
 type thumb struct {
@@ -652,18 +660,35 @@ func newDrawer(parent ui.Parent, sm *slideMode) *drawer {
 	on.WmPaint(d.paint)
 	on.WmLButtonDown(func(m ui.WmMouse) {
 		d.Hwnd().SetFocus()
-		if i := d.hit(m.Pos().Y); i >= 0 {
-			sm.goTo(i)
+		d.press(m.Pos())
+	})
+	on.WmMouseMove(func(m ui.WmMouse) { d.dragTo(m.Pos()) })
+	on.WmLButtonUp(func(m ui.WmMouse) { d.release(m.Pos()) })
+	on.Wm(co.WM_CAPTURECHANGED, func(_ ui.Wm) uintptr {
+		d.endDrag()
+		return 0
+	})
+	on.WmTimer(timerDragScroll, d.dragScroll)
+	on.WmKeyUp(func(k ui.WmKey) {
+		if k.VirtualKeyCode() == co.VK_CONTROL && d.drag.moving {
+			d.dragTo(d.drag.pos)
 		}
 	})
 	on.Wm(wmMouseWheel, func(m ui.Wm) uintptr {
 		d.scrollBy(-int32(int16(m.WParam>>16)) * d.itemH() / 120)
+		if d.drag.moving {
+			d.dragTo(d.drag.pos)
+		}
 		return 0
 	})
 	on.WmRButtonDown(func(m ui.WmMouse) {
+		if d.drag.down {
+			d.endDrag()
+			return
+		}
 		d.Hwnd().SetFocus()
-		if i := d.hit(m.Pos().Y); i >= 0 && i != sm.a.slide {
-			sm.goTo(i)
+		if i := d.hit(m.Pos().Y); i >= 0 && !d.isSelected(i) {
+			d.selectOnly(i)
 		}
 	})
 	on.Wm(co.WM_CONTEXTMENU, func(m ui.Wm) uintptr {
@@ -677,35 +702,67 @@ func newDrawer(parent ui.Parent, sm *slideMode) *drawer {
 		return 0
 	})
 	on.WmKeyDown(func(k ui.WmKey) {
+		if d.drag.down {
+			switch k.VirtualKeyCode() {
+			case co.VK_ESCAPE:
+				d.endDrag()
+			case co.VK_CONTROL:
+				if d.drag.moving {
+					d.dragTo(d.drag.pos)
+				}
+			}
+			return
+		}
 		ctrl := keyDown(co.VK_CONTROL)
+		goTo := d.selectOnly
+		if keyDown(co.VK_SHIFT) {
+			goTo = d.selectTo
+		}
 		switch k.VirtualKeyCode() {
+		case 'A':
+			if ctrl {
+				d.selectAll()
+			}
+		case 'Z':
+			if ctrl {
+				sm.a.command(cmdUndo)
+			}
+		case 'Y':
+			if ctrl {
+				sm.a.command(cmdRedo)
+			}
 		case co.VK_UP:
 			if ctrl {
 				sm.a.command(cmdMoveSlideUp)
 			} else {
-				sm.goTo(sm.a.slide - 1)
+				goTo(sm.a.slide - 1)
 			}
 		case co.VK_DOWN:
 			if ctrl {
 				sm.a.command(cmdMoveSlideDown)
 			} else {
-				sm.goTo(sm.a.slide + 1)
+				goTo(sm.a.slide + 1)
 			}
 		case co.VK_DELETE:
 			sm.a.command(cmdDeleteSlide)
 		case co.VK_PRIOR:
-			sm.goTo(sm.a.slide - 1)
+			goTo(sm.a.slide - 1)
 		case co.VK_NEXT:
-			sm.goTo(sm.a.slide + 1)
+			goTo(sm.a.slide + 1)
 		case co.VK_HOME:
-			sm.goTo(0)
+			goTo(0)
 		case co.VK_END:
-			sm.goTo(len(sm.a.doc.Deck.Slides) - 1)
+			goTo(len(sm.a.doc.Deck.Slides) - 1)
 		case co.VK_RETURN:
 			sm.focus()
 		}
 	})
-	on.Wm(co.WM_GETDLGCODE, func(_ ui.Wm) uintptr { return 0x0001 }) // DLGC_WANTARROWS
+	on.Wm(co.WM_GETDLGCODE, func(_ ui.Wm) uintptr {
+		if d.drag.down {
+			return 0x0004 // DLGC_WANTALLKEYS: Escape stops the drag
+		}
+		return 0x0001 // DLGC_WANTARROWS
+	})
 	return d
 }
 
@@ -812,7 +869,7 @@ func (d *drawer) paint() {
 		if top+ih < 0 || top > rc.Bottom {
 			continue
 		}
-		cur := i == d.sm.a.slide
+		cur := d.isSelected(i)
 		frame := win.RECT{Left: x - px(3), Top: top - px(3), Right: x + w + px(3), Bottom: top + h + px(3)}
 		if cur {
 			fillRect(hdc, &frame, colors.accent)
@@ -828,6 +885,7 @@ func (d *drawer) paint() {
 		}
 		drawText(hdc, fmt.Sprint(i+1), num, 0x0002|0x0020, c) // DT_RIGHT | DT_SINGLELINE
 	}
+	d.paintGap(hdc)
 	procSelectObject.Call(hdc, old)
 	buf.blit(uintptr(hdcW), 0, 0)
 }
