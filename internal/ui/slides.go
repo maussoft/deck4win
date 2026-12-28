@@ -55,6 +55,16 @@ const (
 	esWantReturn  = 0x1000
 )
 
+// imageProps are the rows for the picture that is selected in the text.
+func (sm *slideMode) imageProps() []prop {
+	return []prop{
+		{name: "Image"},
+		{key: "image.height", name: "Height", help: "The height of the picture in lines of the text it is in, such as 5 lines or 2.5. The width follows."},
+		{key: "image.align", name: "Align", help: "Where the picture is in its line: at the top, in the middle or at the bottom of the text.",
+			choices: func() []string { return []string{"top", "middle"} }},
+	}
+}
+
 // slideProps are the rows of the property grid.
 func (sm *slideMode) slideProps() []prop {
 	list := func(l ...string) func() []string { return func() []string { return l } }
@@ -107,10 +117,12 @@ type slideMode struct {
 	boxes      []deck.Box     // what is in them, as loaded or written
 	touched    [maxBoxes]bool // changed since then
 	typed      [maxBoxes]bool // changed since the box was filled
+	hadPicture [maxBoxes]bool // there were pictures in the text since then
 	partDir    string         // the folder the pictures in part are of
 	room       deck.Slots     // what the layout has room for
 	fixed      bool           // the slide names its layout
 	lastFocus  win.HWND
+	selected   *selectedPicture // in the text
 	notesLabel win.RECT
 
 	loaded  int    // the slide in the boxes, -1 for none
@@ -170,14 +182,25 @@ func (sm *slideMode) events(on *ui.WindowEvents) {
 		on.WmCommand(uint16(idPart0+i), co.CMD(enChange), func() {
 			if !sm.filling {
 				sm.touched[i], sm.typed[i] = true, true
+				sm.notePictures(i)
 			}
 			changed()
 		})
-		on.WmCommand(uint16(idPart0+i), co.CMD(0x0100), func() { sm.lastFocus = sm.parts[i].hwnd }) // EN_SETFOCUS
+		on.WmCommand(uint16(idPart0+i), co.CMD(0x0100), func() { sm.focusIn(sm.parts[i].hwnd) }) // EN_SETFOCUS
+		on.WmNotify(uint16(idPart0+i), co.NM(enSelChange), func(_ unsafe.Pointer) uintptr {
+			sm.selectionChanged()
+			return 0
+		})
 	}
-	on.WmCommand(idTitle, co.CMD(0x0100), func() { sm.lastFocus = sm.title })
-	on.WmCommand(idNotes, co.CMD(0x0100), func() { sm.lastFocus = sm.notes })
+	on.WmCommand(idTitle, co.CMD(0x0100), func() { sm.focusIn(sm.title) })
+	on.WmCommand(idNotes, co.CMD(0x0100), func() { sm.focusIn(sm.notes) })
 	on.WmTimer(timerSlideEdit, func() { sm.commit() })
+}
+
+// focusIn is called when a box gets the keyboard.
+func (sm *slideMode) focusIn(h win.HWND) {
+	sm.lastFocus = h
+	sm.selectionChanged()
 }
 
 func childWindow(parent win.HWND, class string, style, exStyle uintptr, id int) win.HWND {
@@ -283,7 +306,7 @@ func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
 		sendMsg(sm.a.wnd.Hwnd(), uint32(msg), wParam, lParam) // a deck
 		return 0
 	}
-	if co.WM(msg) == co.WM_KEYDOWN && wParam == 'Z' && keyDown(co.VK_CONTROL) && !sm.typed[id] {
+	if co.WM(msg) == co.WM_KEYDOWN && wParam == 'Z' && keyDown(co.VK_CONTROL) && sm.undoesDeck(int(id)) {
 		sm.a.command(cmdUndo) // see edit
 		return 0
 	}
@@ -291,8 +314,44 @@ func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
 		sm.pastePicture(int(id))
 		return 0
 	}
+	switch co.WM(msg) {
+	case co.WM_LBUTTONDOWN, co.WM_LBUTTONDBLCLK:
+		// A click only selects a picture: it cannot be dragged or resized,
+		// its size is a number of lines.
+		at := sm.parts[id].pictureAt(int32(int16(lParam)), int32(int16(lParam>>16)))
+		if at >= 0 && !keyDown(co.VK_SHIFT) {
+			win.HWND(hwnd).SetFocus()
+			sm.parts[id].setSelection(charRange{at, at + 1})
+			sm.selectionChanged()
+			return 0
+		}
+	case co.WM_SETCURSOR:
+		if pt, err := win.GetCursorPos(); err == nil && uint16(lParam) == 1 { // HTCLIENT
+			win.HWND(hwnd).ScreenToClientPt(&pt)
+			if sm.parts[id].pictureAt(pt.X, pt.Y) >= 0 {
+				procSetCursor.Call(loadCursor(idcArrow))
+				return 1
+			}
+		}
+	}
 	r, _, _ := procDefSubclassProc.Call(hwnd, msg, wParam, lParam)
+	if co.WM(msg) == co.WM_PAINT && inWine && sm.part != nil {
+		sm.parts[id].drawPictures(sm.part.Small)
+	}
 	return r
+}
+
+func (sm *slideMode) notePictures(i int) {
+	if inWine && !sm.hadPicture[i] {
+		sm.hadPicture[i] = len(sm.parts[i].pictures()) > 0
+	}
+}
+
+// undoesDeck tells whether undo in text box i is of the deck, and not of the
+// typing in the box: when nothing was typed. In Wine also when there were
+// pictures, as its text box crashes when it puts back one that was deleted.
+func (sm *slideMode) undoesDeck(i int) bool {
+	return !sm.typed[i] || inWine && sm.hadPicture[i]
 }
 
 // focus puts the keyboard in the box that had it last.
@@ -405,6 +464,7 @@ func (sm *slideMode) load(i int) {
 	}
 	sm.filling = true
 	defer func() { sm.filling = false }()
+	sm.selected = nil
 	sm.loaded, sm.sd, sm.source, sm.dirty = i, docs.Slides[i], sm.slideText(i), false
 	if sm.part == nil || sm.partDir != a.dir() {
 		// It is kept, to know a picture that is copied to another slide.
@@ -429,6 +489,8 @@ func (sm *slideMode) load(i int) {
 			sm.pictures[k].set(b)
 		} else {
 			sm.parts[k].SetRTF(sm.part.RTF(b.Text))
+			sm.hadPicture[k] = false
+			sm.notePictures(k)
 		}
 	}
 	sm.showProps()
@@ -511,7 +573,15 @@ func (sm *slideMode) showProps() {
 		"layout": m.Layout, "style": m.Style, "transition": m.Transition,
 		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
 	}
-	defaults := map[string]string{"columns": fmt.Sprint(len(sm.boxes)), "style": "none", "transition": "none", "build": "no", "numbering": "show",
+	rows := sm.slideProps()
+	if p := sm.selected; p != nil {
+		rows = append(sm.imageProps(), rows...)
+		if h := p.Height(); h != "1 line" {
+			values["image.height"] = h
+		}
+		values["image.align"] = p.Align
+	}
+	defaults := map[string]string{"image.height": "1 line", "image.align": "bottom", "columns": fmt.Sprint(len(sm.boxes)), "style": "none", "transition": "none", "build": "no", "numbering": "show",
 		"deck.transition": "the theme's", "deck.build": "no", "deck.numbering": "show"}
 	if d := sm.a.doc; d != nil {
 		for _, k := range []string{"transition", "build", "numbering", "header", "footer", "background"} {
@@ -528,6 +598,7 @@ func (sm *slideMode) showProps() {
 			defaults["layout"], _ = render.ChooseLayout(&deck.Deck{Meta: d.Deck.Meta, Slides: withoutLayout(d.Deck.Slides, i)}, d.Theme, i)
 		}
 	}
+	sm.props.SetRows(rows)
 	sm.props.SetValues(values, defaults)
 }
 
@@ -539,6 +610,9 @@ func (sm *slideMode) propChanged(key, value string) {
 		return
 	}
 	switch key {
+	case "image.height", "image.align":
+		sm.imageChanged(key, value)
+		return
 	case "style":
 		sm.meta.Style = value
 	case "transition":
@@ -689,6 +763,7 @@ func (sm *slideMode) reload() {
 	if inBox {
 		sm.focus()
 	}
+	sm.selectionChanged()
 }
 
 // write puts the slide in the deck; it reports false when that changes
@@ -814,7 +889,7 @@ func (sm *slideMode) edit(id uint16) bool {
 			}
 			return true
 		}
-		if !b.Picture && h == sm.box(i) && id == cmdUndo && !sm.typed[i] {
+		if !b.Picture && h == sm.box(i) && id == cmdUndo && sm.undoesDeck(i) {
 			// Nothing was typed: undo takes back what filled the box, such
 			// as adding a picture.
 			sm.commit()

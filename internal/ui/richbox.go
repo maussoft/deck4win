@@ -9,7 +9,6 @@ package ui
 
 import (
 	"bytes"
-	"strings"
 	"syscall"
 	"unicode"
 	"unsafe"
@@ -23,6 +22,7 @@ const (
 	emGetParaFormat = wmUser + 61
 	emSetParaFormat = wmUser + 71
 	emStreamIn      = wmUser + 73
+	emGetTextRange  = wmUser + 75
 	emStreamOut     = wmUser + 74
 
 	cfmBold      = 0x00000001
@@ -120,6 +120,7 @@ func newRichBox(parent win.HWND, id int) *richBox {
 	b.send(emSetTextMode, tmRichText|tmMultiLevelUndo|tmMultiCodepage, 0)
 	b.send(emExLimitText, 0, 0x7FFFFFFE)
 	b.send(emSetUndoLimit, 100, 0)
+	b.send(emSetOleCallback, 0, uintptr(unsafe.Pointer(richOle)))
 	b.send(emSetEventMask, 0, enmChange|enmSelChange)
 	return b
 }
@@ -195,45 +196,65 @@ func (b *richBox) SetRTF(rtf []byte) {
 	b.send(emEmptyUndoBuffer, 0, 0)
 }
 
-// InsertWords puts text at the caret, instead of the selection, with spaces
-// between it and the words around it.
-func (b *richBox) InsertWords(s string) {
-	b.leaveMarker()
-	text := (&Editor{hwnd: b.hwnd}).raw()
+// InsertPictures puts pictures, each as RTF, in the line at the caret, instead
+// of the selection, with spaces between them and the words around them.
+func (b *richBox) InsertPictures(pics [][]byte) {
+	word := func(at int32) bool {
+		c := b.char(at)
+		return c != 0 && !unicode.IsSpace(rune(c))
+	}
+	text := func(s string) { b.send(emReplaceSel, 1, uintptr(unsafe.Pointer(utf16Ptr(s)))) }
 	cr := b.selection()
-	if at := int(cr.Min); at > 0 && at <= len(text) && !unicode.IsSpace(rune(text[at-1])) {
-		s = " " + s
+	before, after := cr.Min > 0 && word(cr.Min-1), word(cr.Max)
+	if before {
+		text(" ")
 	}
-	if at := int(cr.Max); at < len(text) && (unicode.IsLetter(rune(text[at])) || unicode.IsDigit(rune(text[at])) || text[at] == '[') {
-		s += " "
+	for i, rtf := range pics {
+		if i > 0 {
+			text(" ")
+		}
+		b.ReplaceSelection(rtf)
 	}
-	b.send(emReplaceSel, 1, uintptr(unsafe.Pointer(utf16Ptr(s))))
+	if after {
+		text(" ")
+	}
+}
+
+// ReplaceSelection puts RTF in the place of the selection.
+func (b *richBox) ReplaceSelection(rtf []byte) {
+	b.stream(emStreamIn, sfRTF|sffSelection, &streamBuf{data: rtf}, streamInCb)
+}
+
+// char is the character at a place in the text, 0 at the end.
+func (b *richBox) char(at int32) uint16 {
+	var buf [4]uint16
+	tr := struct { // TEXTRANGEW, packed to 4 bytes
+		cr     charRange
+		lo, hi uint32
+	}{cr: charRange{at, at + 1}}
+	p := uint64(uintptr(unsafe.Pointer(&buf[0])))
+	tr.lo, tr.hi = uint32(p), uint32(p>>32)
+	if at < 0 || b.send(emGetTextRange, 0, uintptr(unsafe.Pointer(&tr))) == 0 {
+		return 0
+	}
+	return buf[0]
+}
+
+// pictureRTF is the selection as RTF when it is one character, as a picture
+// is, or nil.
+func (b *richBox) pictureRTF() []byte {
+	if cr := b.selection(); cr.Max-cr.Min != 1 {
+		return nil
+	}
+	s := &streamBuf{}
+	b.stream(emStreamOut, sfRTF|sffSelection, s, streamOutCb)
+	return bytes.TrimRight(s.out.Bytes(), "\x00")
 }
 
 func (b *richBox) selection() charRange {
 	var cr charRange
 	b.send(emExGetSel, 0, uintptr(unsafe.Pointer(&cr)))
 	return cr
-}
-
-// leaveMarker moves the caret out of the text that stands for a picture (see
-// doc.Part), to the end of it.
-func (b *richBox) leaveMarker() {
-	text := (&Editor{hwnd: b.hwnd}).raw()
-	at := min(int(b.selection().Max), len(text))
-	start := at
-	for start > 0 && text[start-1] != ']' && text[start-1] != '\r' && text[start-1] != '[' {
-		start--
-	}
-	if start == 0 || text[start-1] != '[' || !strings.HasPrefix(syscall.UTF16ToString(text[start:]), "picture: ") {
-		return
-	}
-	for end := at; end < len(text) && text[end] != '\r'; end++ {
-		if text[end] == ']' {
-			b.setSelection(charRange{int32(end + 1), int32(end + 1)})
-			return
-		}
-	}
 }
 
 func (b *richBox) setSelection(cr charRange) {

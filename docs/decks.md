@@ -682,6 +682,8 @@ paragraphs form one row, side by side:
   top or in the middle of the text next to it:
   `![Sales](chart.svg "3 lines, middle")`, or only `"middle"`. In a row it is the place next to the highest
   picture.
+- In the app, select a picture in the text to change its height and its place
+  in the property grid, under Image.
 - Any other title is ignored. A picture in an `images` region fills it, with
   any height. How a height and a place look is up to the theme, see
   [`img`](themes.md#img).

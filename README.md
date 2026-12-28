@@ -143,21 +143,22 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   last one.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
   dropped on the window. In a text column the picture goes in the text at the
-  caret, as `[picture: chart.svg, height: 1 line, align: bottom]`. Change the
-  height to any number of lines, such as `5 lines`, and the place in the line
-  to `top`, `middle` or `bottom`. There can be any number of them. The
-  layouts with a place for a picture, such as Image right, have a picture
-  column for one: another picture there replaces it. It is the first picture
-  of the slide. A picture from another folder is copied next to the deck.
-  Right-click a picture column to replace or remove the picture, or to make
-  it the background of the slide.
-- **The property grid** on the right is a table of names and values, as in
-  the Properties window of Visual Basic. Under Slide are the slide's layout,
-  its style, columns, transition, build, numbering, header, footer and
-  background; under Deck the defaults for every slide. An empty value is the default,
-  shown dimmed. Click a value (or press Enter or F2) to change it, Delete to
-  empty it. Background has a menu to choose a picture, or to move the
-  background to a column. Columns only shows what the layout has.
+  caret, one line high. Click it to select it: the property grid then has an
+  Image section with its height, in lines of text such as `5 lines`, and its
+  place in the line: `top`, `middle` or `bottom`. It is not resized by
+  dragging. There can be any number of them. The layouts with a place for a
+  picture, such as Image right, have a picture column for one: another picture
+  there replaces it. It is the first picture of the slide. A picture from
+  another folder is copied next to the deck. Right-click a picture column to
+  replace or remove the picture, or to make it the background of the slide.
+- **The property grid** on the right is a table of names and values, as in the
+  Properties window of Visual Basic. Under Image are the height and the place
+  of the picture that is selected in the text. Under Slide are the slide's
+  layout, its style, columns, transition, build, numbering, header, footer and
+  background; under Deck the defaults for every slide. An empty value is the
+  default, shown dimmed. Click a value (or press Enter or F2) to change it,
+  Delete to empty it. Background has a menu to choose a picture, or to move
+  the background to a column. Columns only shows what the layout has.
 
 The deck stays Markdown: every change is written into the file as the
 slide's meta and content, so saving and exporting see it at once. Lists

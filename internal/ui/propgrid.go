@@ -9,6 +9,7 @@ package ui
 // box for the others. Delete empties a value.
 
 import (
+	"slices"
 	"syscall"
 	"unsafe"
 
@@ -47,6 +48,7 @@ type propGrid struct {
 	// are what the default is, to show dimmed.
 	values, defaults []string
 	sel              int
+	want             string // the key of the row the user selected, also when it is not there now
 	// editor is the box that edits row editing in place, 0 for none.
 	editor  win.HWND
 	editing int
@@ -124,6 +126,20 @@ func newPropGrid(parent ui.Parent, props []prop) *propGrid {
 
 func (g *propGrid) Hwnd() win.HWND { return g.ctl.Hwnd() }
 
+// SetRows changes the rows, when they are others. The row that was selected
+// stays so when it is still there.
+func (g *propGrid) SetRows(props []prop) {
+	if slices.EqualFunc(g.props, props, func(a, b prop) bool { return a.key == b.key && a.name == b.name }) {
+		return
+	}
+	g.endEdit(false)
+	g.props, g.values, g.defaults = props, make([]string, len(props)), make([]string, len(props))
+	g.sel = slices.IndexFunc(props, func(p prop) bool { return p.key == g.want })
+	if g.sel < 0 {
+		g.sel = g.next(-1, 1)
+	}
+}
+
 // SetValues shows the values of a slide, by key; defaults are shown
 // dimmed for the empty ones.
 func (g *propGrid) SetValues(values, defaults map[string]string) {
@@ -177,6 +193,7 @@ func (g *propGrid) selectRow(r int) {
 		g.endEdit(true)
 		g.sel = r
 	}
+	g.want = g.props[r].key
 	invalidate(g.Hwnd())
 }
 
@@ -205,8 +222,12 @@ func (g *propGrid) beginEdit(r int) {
 		g.editor.SetFocus()
 		return
 	}
+	key := g.props[r].key
 	g.endEdit(true)
-	g.sel, g.editing = r, r
+	if r >= len(g.props) || g.props[r].key != key {
+		return // the rows are others after that change
+	}
+	g.sel, g.editing, g.want = r, r, key
 	p := g.props[r]
 	rc := g.rowRect(r)
 	if p.pick != nil {

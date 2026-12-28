@@ -1,6 +1,11 @@
 package doc
 
 import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,8 +49,8 @@ func TestAddPicture(t *testing.T) {
 	}
 }
 
-// Pictures in a line get a paragraph of their own, where a slide shows
-// them, and links with odd characters are found.
+// Pictures stay in their line, with their link, description, height and place,
+// also when they cannot be shown.
 func TestPartInlinePictures(t *testing.T) {
 	dir := t.TempDir()
 	jpg, err := os.ReadFile("../../examples/landscape.jpg")
@@ -54,41 +59,65 @@ func TestPartInlinePictures(t *testing.T) {
 	}
 	name := "100% (new).jpg"
 	os.WriteFile(filepath.Join(dir, name), jpg, 0o644)
-	link := "![A view](" + PictureLink(name) + ")"
-	const chart, gone = "![Chart](chart.svg \"5 lines\")", "![Gone](https://example.com/a,b.png \"1.5 lines, top\")"
+	os.WriteFile(filepath.Join(dir, "same.jpg"), append(jpg, 0), 0o644)
+	link := PictureLink(name)
+	const gone = "![Gone](https://example.com/a,b.png \"1.5 lines, top\")"
 	p := &Part{Dir: dir}
-	src := link + "\n\n" + chart + "\n\n- item\n\n" + gone
-	if md, err := p.Markdown(p.RTF(src)); err != nil || md != src {
-		t.Errorf("%v, got\n%s\nwant\n%s", err, md, src)
+	for _, md := range []string{
+		"![A view](" + link + ")\n\n![Other](same.jpg \"5 lines\")\n\n- item\n\n" + gone,
+		"![A view](" + link + ") ![A view](" + link + " \"2 lines\") ![A view](" + link + " \"middle\")",
+		"- one\n- ![Other](same.jpg)\n- see ![Other](same.jpg \"2 lines\"), **there**",
+		"### A ![Other](same.jpg) view",
+		"[![Other](same.jpg)](https://example.com)",
+		"![Other](same.jpg \"98 lines\") ![Other](same.jpg \"99 lines\")", // the same size in the box
+	} {
+		if got, err := p.Markdown(p.RTF(md)); err != nil || got != md {
+			t.Errorf("%v, got\n%s\nwant\n%s", err, got, md)
+		}
 	}
-	if got := p.Markers(link + " " + chart); len(got) != 2 || got[0] != "[picture: "+name+", height: 1 line, align: bottom]" || got[1] != "[picture: chart.svg, height: 5 lines, align: bottom]" {
-		t.Errorf("markers %q", got)
-	}
-	if files, _ := os.ReadDir(dir); len(files) != 1 {
+	if files, _ := os.ReadDir(dir); len(files) != 2 {
 		t.Errorf("pictures were saved again: %v", files)
 	}
-	// Markers that were typed or changed. chart.svg keeps its description.
-	for text, want := range map[string]string{
-		"[picture: chart.svg]":                                   "![Chart](chart.svg)",
-		"[picture: chart.svg, 3 lines]":                          "![Chart](chart.svg \"3 lines\")",
-		"[Picture:chart.svg,height:1]":                           "![Chart](chart.svg)",
-		"[picture: chart.svg, height: 2,5 lines]":                "![Chart](chart.svg \"2.5 lines\")",
-		"[picture: chart.svg, height: 2,5 lines, align: middle]": "![Chart](chart.svg \"2.5 lines, middle\")",
-		"[picture: chart.svg, align: Top]":                       "![Chart](chart.svg \"top\")",
-		"[picture: chart.svg, 2, bottom]":                        "![Chart](chart.svg \"2 lines\")",
-		"[picture: chart.svg, height: big]":                      "![Chart](chart.svg)",
-		"[picture: sub/my view.png, height: 4]":                  "![my view](sub/my%20view.png \"4 lines\")",
-		"a [picture: chart.svg, height: auto] b":                 "a ![Chart](chart.svg) b",
-		"[pic{\\b ture: chart.svg, hei}ght: 6]":                  "![Chart](chart.svg \"6 lines\")",
-	} {
-		if md, err := p.Markdown([]byte(`{\rtf1\ansi ` + text + `\par}`)); err != nil || md != want {
-			t.Errorf("%s: %v, got %q, want %q", text, err, md, want)
+}
+
+// One picture can be read, changed and put back.
+func TestPartPicture(t *testing.T) {
+	p := &Part{Dir: "../../examples"}
+	pic := p.Picture(p.RTF("![View](landscape.jpg \"5 lines, top\")"))
+	if pic == nil || pic.Src != "landscape.jpg" || pic.Alt != "View" || pic.Lines != 5 || pic.Align != "top" {
+		t.Fatalf("got %+v", pic)
+	}
+	pic.Lines, pic.Align = 2, ""
+	if md, err := p.Markdown(p.PictureRTF(*pic)); err != nil || md != "![View](landscape.jpg \"2 lines\")" {
+		t.Errorf("%v, got %q", err, md)
+	}
+	for _, md := range []string{"", "x", "a ![View](landscape.jpg)", "![View](landscape.jpg) ![View](landscape.jpg)"} {
+		if got := p.Picture(p.RTF(md)); got != nil {
+			t.Errorf("%q: got %+v", md, got)
 		}
 	}
-	// Pictures stay in their line, also in lists, headings and tables.
-	for _, md := range []string{"- one\n- ![Chart](chart.svg)\n- see ![Chart](chart.svg \"2 lines\"), **there**", "### A ![Chart](chart.svg) chart"} {
-		if got, err := p.Markdown(p.RTF(md)); err != nil || got != md {
-			t.Errorf("%v, got %q, want %q", err, got, md)
-		}
+}
+
+// Another picture of the size of one in the text is saved, and does not turn
+// into that one.
+func TestPartOtherPicture(t *testing.T) {
+	write := func(dir string, c color.Color) {
+		img := image.NewRGBA(image.Rect(0, 0, 60, 40))
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		var b bytes.Buffer
+		png.Encode(&b, img)
+		os.WriteFile(filepath.Join(dir, "p.png"), b.Bytes(), 0o644)
+	}
+	mine, other := t.TempDir(), t.TempDir()
+	write(mine, color.RGBA{200, 0, 0, 255})
+	write(other, color.RGBA{0, 0, 200, 255})
+	p := &Part{Dir: mine}
+	p.RTF("![P](p.png)")
+	md, err := p.Markdown((&Part{Dir: other}).RTF("![P](p.png)"))
+	if err != nil || md == "" || strings.Contains(md, "(p.png)") {
+		t.Errorf("%v, got %q", err, md)
+	}
+	if files, _ := os.ReadDir(mine); len(files) != 2 {
+		t.Errorf("not saved: %v", files)
 	}
 }

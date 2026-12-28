@@ -6,10 +6,12 @@ package ui
 // the window. They are kept next to the deck.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"image"
+	"image/png"
 	"path/filepath"
 	"strings"
 
@@ -23,6 +25,26 @@ import (
 
 var pictureTypes = []winsh.COMDLG_FILTERSPEC{
 	{Name: "Pictures (*.png, *.jpg, *.gif, *.svg)", Spec: "*.png;*.jpg;*.jpeg;*.gif;*.svg"},
+}
+
+func init() {
+	// The text boxes show an SVG as a bitmap.
+	doc.ConvertImage = func(data []byte) []byte {
+		im, err := render.DecodeImage("picture", data)
+		if err != nil || im.Format != "svg" {
+			return nil
+		}
+		w, h := im.W, im.H
+		if most := max(w, h); most > 1600 {
+			w, h = max(1, w*1600/most), max(1, h*1600/most)
+		}
+		var b bytes.Buffer
+		img := im.Rasterize(w, h)
+		if img == nil || png.Encode(&b, img) != nil {
+			return nil
+		}
+		return b.Bytes()
+	}
 }
 
 // hasFolder makes sure that the deck has a folder for its pictures.
@@ -122,7 +144,12 @@ func (sm *slideMode) putPictures(at int, links []string) {
 	}
 	// In the text, at the caret.
 	markdown := strings.Join(pictures, " ")
-	sm.parts[at].InsertWords(strings.Join(sm.part.Markers(markdown), " "))
+	var rtf [][]byte
+	for _, l := range links {
+		rtf = append(rtf, sm.part.PictureRTF(doc.Picture{Image: *deck.NewImage(l, altOf(l), "")}))
+	}
+	sm.parts[at].InsertPictures(rtf)
+	sm.notePictures(at)
 	sm.touched[at], sm.typed[at], sm.dirty = true, true, true
 	now := sm.current()
 	for _, l := range links {
@@ -136,6 +163,76 @@ func (sm *slideMode) putPictures(at int, links []string) {
 	sm.lastFocus = sm.box(at)
 	sm.commit()
 	sm.focus()
+}
+
+// ---- the picture that is selected in the text ----
+
+// selectedPicture is a picture in the text, alone in the selection of the box
+// that has the keyboard or had it last. Its height and place are in the
+// property grid.
+type selectedPicture struct {
+	box int
+	at  int32
+	doc.Picture
+}
+
+// selectionChanged shows the properties of the picture that is selected.
+func (sm *slideMode) selectionChanged() {
+	if sm.filling || !sm.on || sm.part == nil {
+		return
+	}
+	var now *selectedPicture
+	if i := sm.focused(); i >= 0 && !sm.boxes[i].Picture {
+		if rtf := sm.parts[i].pictureRTF(); rtf != nil {
+			if pic := sm.part.Picture(rtf); pic != nil {
+				now = &selectedPicture{i, sm.parts[i].selection().Min, *pic}
+			}
+		}
+	}
+	if inWine && len(sm.parts) > 0 {
+		for i := range sm.boxes {
+			invalidate(sm.parts[i].hwnd) // the frame around it
+		}
+	}
+	if now == nil && sm.selected == nil || now != nil && sm.selected != nil && *now == *sm.selected {
+		return
+	}
+	sm.selected = now
+	sm.showProps()
+}
+
+// imageChanged takes a change of the selected picture in the property grid.
+func (sm *slideMode) imageChanged(key, value string) {
+	was := sm.selected
+	if was == nil {
+		return
+	}
+	pic := was.Picture
+	switch key {
+	case "image.height":
+		var im deck.Image
+		im.Style(value)
+		if value == "" || strings.ContainsAny(value, "0123456789") {
+			pic.Lines = im.Lines
+		}
+	case "image.align":
+		pic.Align = value
+	}
+	b := sm.parts[was.box]
+	one := charRange{was.at, was.at + 1}
+	sm.filling = true
+	b.setSelection(one)
+	if rtf := b.pictureRTF(); pic != was.Picture && rtf != nil {
+		if there := sm.part.Picture(rtf); there != nil && *there == was.Picture {
+			b.ReplaceSelection(sm.part.PictureRTF(pic))
+			b.setSelection(one)
+			sm.touched[was.box], sm.typed[was.box], sm.dirty = true, true, true
+		}
+	}
+	sm.filling = false
+	sm.commit()
+	sm.selectionChanged()
+	sm.showProps() // the height as it is written
 }
 
 // removePicture empties the picture box with the keyboard.

@@ -449,12 +449,21 @@ func (m *mdReader) image(dest string) *Image {
 		data = d
 	}
 	img, err := LoadImage(data)
+	if err != nil && ConvertImage != nil {
+		if png := ConvertImage(data); png != nil {
+			img, err = LoadImage(png)
+		}
+	}
 	if err != nil {
 		return nil
 	}
 	img.Src = dest
 	return img
 }
+
+// ConvertImage, when set, turns a picture LoadImage cannot read (such as
+// an SVG) into a PNG, or returns nil.
+var ConvertImage func(data []byte) []byte
 
 // ---- writing ----
 
