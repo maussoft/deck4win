@@ -10,7 +10,8 @@ CSS, most of it will look familiar: the same syntax, the same properties,
 the same units and colours. What is different is how things are placed.
 There is no flow layout of boxes, no floats, no flexbox and no grid. Instead
 a theme places **regions**, fixed boxes on the slide, and decides what part
-of the slide's content goes in each. Sets of regions are **layouts**.
+of the slide's content goes in each. Sets of regions are **layouts**, and a
+layout can have **styles**, small variants of it.
 
 - [Quick start](#quick-start)
 - [Where themes live](#where-themes-live)
@@ -22,6 +23,7 @@ of the slide's content goes in each. Sets of regions are **layouts**.
 - [Region content](#region-content)
 - [Templates](#templates)
 - [Layouts: `@layout`](#layouts-layout)
+- [Styles: `@style`](#styles-style)
 - [Elements](#elements)
 - [How styles combine](#how-styles-combine)
 - [Text properties](#text-properties)
@@ -170,11 +172,13 @@ Only these selectors exist:
 
 A rule may list several selectors with commas: `h1, h2, h3 { ... }`.
 
-There are no other combinators (`>`, `+`, `~`), no classes on elements, no
-ids, no attribute selectors and no pseudo-classes. `ul li`, `.a .b`,
-`h1:first-child` and the like give a warning and are skipped.
+There are no other combinators (`>`, `+`, `~`), no classes on elements except
+those of [pictures](#img), no ids, no attribute selectors and no
+pseudo-classes. `ul li`, `.a .b`, `h1:first-child` and the like give a
+warning and are skipped.
 
-Rules can only be nested inside `@layout` (see [Layouts](#layouts-layout)).
+Rules can only be nested inside `@layout` (see [Layouts](#layouts-layout))
+and inside a `@style` in it (see [Styles](#styles-style)).
 
 ## The slide: `@slide`
 
@@ -199,7 +203,7 @@ other tools need fewer changes; use one of the three.
 | `width`, `height`  | The size of a slide in px (or pt). Default 1280 by 720. Everything is drawn in these units.  |
 | `background` ...   | The background of every slide: see [Backgrounds](#backgrounds).                               |
 | text properties    | The defaults for all text: see [Text properties](#text-properties).                          |
-| `max-images`       | In a `@layout`: how many pictures go to its `images` region, 1 by default. The next ones stay in the text. |
+| `max-images`       | In a `@layout` or `@style`: how many pictures go to its `images` region, 1 by default. The next ones stay in the text. |
 | `for`              | In a `@layout`: the slides that get the layout when they name none, see [Which slides get a layout](#which-slides-get-a-layout). |
 | `group`            | In a `@layout`: the heading the layout is under in the Layout menu, such as `"Reports"`. It is not inherited with `extends`. Layouts without a group are under the name of the theme. |
 | `transition`       | How slides come in when presenting: `none`, `fade`, `push`, `wipe` or `zoom`, with an optional duration (`fade 0.6s`). In a `@layout`, for the slides of that layout. A deck can override it, see [Animations](decks.md#animations). |
@@ -292,7 +296,7 @@ of the slide's width (for `left`, `width`, `right`) or height (for `top`,
 Regions may overlap. They are drawn in order, so a later region is on top of
 an earlier one: first the regions outside layouts, in the order the theme
 defines them, then the regions of the layout (those of the layout it extends
-first).
+first), then regions that only its styles have.
 
 ### Region properties
 
@@ -420,7 +424,8 @@ Inside `@layout name { ... }` go:
   `@slide`: a background, text defaults, and custom properties;
 - **regions**, which exist only in this layout;
 - **element rules** and **region element rules**, which apply only in this
-  layout.
+  layout;
+- **styles**, each a `@style`: see [Styles](#styles-style).
 
 ```css
 @layout title-slide {
@@ -450,7 +455,7 @@ turn. Then the layout's own come on top, merged per region and per
 property.
 
 ```css
-@layout image-left extends title-and-content {
+@layout photo-left extends title-and-content {
   .body { left: 596px; width: 620px; }    /* the title region stays as it is */
   .images { content: images; left: 64px; top: 176px; width: 492px; height: 476px; }
 }
@@ -461,6 +466,7 @@ property.
 - A chain of `extends` is followed to its start; a loop is cut where it
   repeats.
 - Extending a layout that does not exist extends nothing, and gives a warning.
+- The styles of the other layout come along, `for` and `group` do not.
 
 ### Names
 
@@ -516,6 +522,53 @@ This is how a theme that imports another changes one of its layouts:
 }
 ```
 
+## Styles: `@style`
+
+A layout can have variants that a slide picks by name, such as
+[`style: width-33`](decks.md#styles-of-a-layout). Each is a `@style` in the
+layout, with only what is different:
+
+```css
+@layout photo extends title-and-content {
+  .images { content: images; left: 0; top: 0; width: 640px; height: 720px; }
+  .body { left: 704px; width: 512px; }
+
+  @style width-33 {
+    .images { width: 424px; }
+    .body { left: 488px; width: 728px; }
+  }
+  @style dark {
+    background: #000000;                  /* the slide itself */
+    p, .title h2 { color: #ffffff; }
+  }
+  @style width-50 { }                     /* as it is without a style */
+}
+```
+
+- The app offers the styles of the slide's layout, in the order of the theme,
+  in the Style property.
+- An empty style, such as `width-50` above, changes nothing. It is for a deck
+  that wants to say what it needs, also when a later version of the theme
+  has another width by default.
+- Names start with a letter and have letters, digits, `-` and `_`. They have
+  nothing to do with the names of regions.
+- A style can have everything a layout has, but not `for`, `group` and
+  styles of its own. It comes on top of the layout, see
+  [Which rule wins](#which-rule-wins).
+- A slide can have more styles (`style: width-33 dark`). For what both set,
+  the one later in the theme wins, in whatever order the slide has them.
+- A layout that extends another also has its styles, and can add to them with
+  a `@style` of the same name.
+- To add a style to a layout of a theme you import, write the `@layout` again
+  with only the `@style` in it, see
+  [Defining a layout in parts](#defining-a-layout-in-parts).
+- `@style` is only possible in a `@layout`: a style is always one of a
+  layout. A slide that names a style its layout does not have gets the layout
+  without it, and a warning.
+
+Make a style for a variant of the same kind of slide: another width, a dark
+version. For another kind of slide, make a layout.
+
 ## Elements
 
 Element rules style the content of the slide. The elements are those of the
@@ -537,7 +590,7 @@ Markdown (see [Markdown on a slide](decks.md#markdown-on-a-slide)):
 | `a`          | links                                                       |
 | `table`      | tables                                                      |
 | `th`, `td`   | header cells and other cells of tables                      |
-| `img`        | pictures in the text (not those in an `images` region)      |
+| `img`        | pictures in the text (not those in an `images` region), also by [height and place](#img) |
 
 An element rule applies everywhere; with a region in front of it, it applies
 only in that region:
@@ -562,7 +615,8 @@ For an element in a region, deck4win collects the declarations in this
 order; for each property the last one wins:
 
 1. element rules without a region (`h1 { }`): first those outside layouts,
-   then those of the layouts the layout extends, then the layout's own;
+   then those of the layouts the layout extends, then the layout's own, then
+   those of the slide's [styles](#styles-style);
 2. element rules for the region (`.title h1 { }`), in the same order.
 
 So a rule with a region always wins over one without, also when it is
@@ -586,7 +640,7 @@ outer to inner:
 
 1. deck4win's defaults (28px sans-serif, black, line height 1.3, left);
 2. `@slide`, then the declarations of the layout (and the layouts it
-   extends);
+   extends), then those of the slide's styles;
 3. the region;
 4. the element and the elements around it: `ul` then `li` then `p` for the
    text of a list item, `blockquote` then `p` for a quote, `table` then
@@ -756,14 +810,38 @@ td { padding: 10px 18px; border-bottom: 1px solid #d0d7de; }
 
 ### `img`
 
-Pictures in the text (in layouts without an `images` region). Supports
-`margin-top` and `margin-bottom`; `text-align` aligns the row of pictures.
-Pictures are scaled to the space that the text leaves, see
-[Pictures](#pictures).
+Pictures in the text, in a line or on a paragraph of their own. Supports
+`vertical-align` (`top`, `middle`, `bottom` or `baseline`; the default is
+`bottom`). For pictures on a paragraph of their own also `margin-top` and
+`margin-bottom`, and `text-align` for the row of pictures.
+
+Every picture has two classes, from the [height and the place](decks.md#pictures)
+that the deck gives it:
+
+| Class                                             | For                                     |
+| ------------------------------------------------- | --------------------------------------- |
+| `height-1-line`                                   | a picture without a height              |
+| `height-2-lines`, `height-2-5-lines` and so on    | 2 lines, 2.5 lines                      |
+| `align-bottom`                                    | a picture without a place in the line   |
+| `align-top`, `align-middle`                       | `top` and `middle`                      |
+
+Without a rule for its class a picture has the height and the place that the
+class says. A rule can change that, with `height` (a length, not a
+percentage) and `vertical-align`:
+
+```css
+.height-1-line { height: 1em; vertical-align: middle; }   /* icons */
+img.height-5-lines { height: 240px; margin-bottom: 1em; }
+.left .align-top { vertical-align: baseline; }
+```
+
+`.height-1-line` is short for `img.height-1-line`. Rules for a class win from
+those for `img`, and those for `align-` from those for `height-`. A `height`
+in a rule for `img` itself has no effect.
 
 ## Backgrounds
 
-The slide (in `@slide` or a `@layout`) and regions can have a background:
+The slide (in `@slide`, a `@layout` or a `@style`) and regions can have a background:
 
 ```css
 @slide { background: #faf7f2; }
@@ -783,8 +861,10 @@ The colour is drawn first, the picture on top of it, centered. Pictures in
 backgrounds are relative to the theme file. `border-radius` rounds the
 colour, not the picture. There are no gradients.
 
-A background picture for one kind of slide goes in a layout; slides name
-that layout. A deck cannot give a slide its own background.
+A background for one kind of slide goes in a layout, and a variant of it in a
+[style](#styles-style). A deck can give a slide a picture of its own with
+`background:` in its [meta](decks.md#slide-meta); it covers the background
+of the theme.
 
 ## Pictures
 
@@ -797,10 +877,9 @@ There are three kinds of pictures:
    (default: all of the picture, as large as fits), `cover` (fills the share,
    cut off at the edges), `fill` (stretched). With one picture and
    `contain`, `text-align` puts it left, centered or right.
-2. **Pictures in the text**, in layouts without an images region. A row of
-   pictures is as high as the region leaves free after the text (at least a
-   quarter of the region, divided over the rows of pictures), and never
-   wider than the region. They are styled with `img`.
+2. **Pictures in the text**: all others. They are a number of lines of text
+   high, one when the deck does not say, and never wider than the region.
+   They are styled with [`img`](#img).
 3. **A region with `content: url(file)`**: a picture of the theme, such as
    a logo, placed with `object-fit` and `text-align` as above.
 
@@ -1064,6 +1143,12 @@ th { color: var(--accent); }
   for: images-and-text;
   .body   { width: 600px; }
   .images { content: images; left: 720px; top: 200px; width: 480px; height: 460px; }
+
+  /* Slides pick it with style: wide. */
+  @style wide {
+    .body   { width: 420px; }
+    .images { left: 540px; width: 660px; }
+  }
 }
 
 @layout image {
@@ -1079,7 +1164,7 @@ th { color: var(--accent); }
   blockquote { border-left: none; padding: 0; font-size: 48px; }
 }
 
-/* Its own layout: slides name it with <!-- layout: big-number -->. */
+/* Its own layout: slides name it with layout: big-number. */
 @layout big-number {
   .title { content: title; left: 80px; top: 120px; width: 1120px; height: 300px; vertical-align: bottom; }
   .title h1, .title h2 { font-size: 200px; color: var(--accent); margin-bottom: 0; }
@@ -1090,9 +1175,11 @@ th { color: var(--accent); }
 A slide that uses it:
 
 ```markdown
-## 40%
+---
+layout: big-number
+---
 
-<!-- layout: big-number -->
+## 40%
 
 fewer support tickets since the new installer
 ```
@@ -1103,7 +1190,7 @@ fewer support tickets since the new installer
   file and the line: `stark.css:12: unsupported selector "ul li"`. The
   most common: a missing `;` or `}`, a selector that does not exist, a
   `@font-face` without `src: url(...)`, a picture or font that cannot be
-  read, a region with an unknown `content`.
+  read, a region with an unknown `content`, a `@style` outside a `@layout`.
 - **Live preview.** Keep the theme open in an editor and deck4win next to
   it. The preview reads the theme again when you switch to deck4win, or
   press Ctrl+R.
@@ -1123,9 +1210,9 @@ fewer support tickets since the new installer
 
 Every property deck4win reads, and where:
 
-| Property                        | `@slide`, `@layout` | region | element |
+| Property                        | `@slide`, `@layout`, `@style` | region | element |
 | ------------------------------- | :-----------------: | :----: | :-----: |
-| `width`, `height`               | slide size          | size   | `table` (`width: 100%`) |
+| `width`, `height`               | slide size          | size   | `table` (`width: 100%`), classes of `img` (`height`) |
 | `left`, `top`, `right`, `bottom`|                     | ✓      |         |
 | `content`                       |                     | ✓      |         |
 | `display` (`none`)              |                     | ✓      |         |
@@ -1133,11 +1220,12 @@ Every property deck4win reads, and where:
 | `margin`, `margin-top`, `margin-bottom` |             |        | ✓       |
 | `background`, `background-color`| ✓                   | ✓      | ✓ (colour only) |
 | `background-image`, `background-size` | ✓             | ✓      |         |
-| `for`, `group`, `max-images`    | `@layout` only      |        |         |
+| `for`, `group`                  | `@layout` only      |        |         |
+| `max-images`                    | `@layout`, `@style` |        |         |
 | `transition`                    | ✓                   |        |         |
 | `border-radius`                 |                     | ✓      | ✓       |
 | `border-left`, `border-bottom`, `-color` |            |        | ✓       |
-| `vertical-align`                |                     | ✓      |         |
+| `vertical-align`                |                     | ✓      | `img`   |
 | `fit`                           |                     | ✓      |         |
 | `object-fit`, `gap`             |                     | ✓      |         |
 | `list-style-type`, `list-style` |                     |        | `ul`    |
@@ -1146,4 +1234,5 @@ Every property deck4win reads, and where:
 | `--*` custom properties         | ✓                   |        |         |
 
 At-rules: `@slide` (or `:root`, `section`), `@layout name [extends other]`,
-`@import`, `@font-face`. Anything else gives a warning.
+`@style name` (in a `@layout`), `@import`, `@font-face`. Anything else gives a
+warning.

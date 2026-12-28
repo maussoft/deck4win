@@ -253,12 +253,13 @@ notes: The picture covers the right half; the points slide in on the left.
 
 ---
 layout: image-left
+style: width-33
 build: fade
 ---
 
 ## Or on the left
 
-- The same, mirrored
+- The same, mirrored, and with `style: width-33` a third of the slide
 - with the points fading in
 
 ![A chart](chart.svg)

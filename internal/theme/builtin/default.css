@@ -179,8 +179,8 @@ img { margin-bottom: 0.6em; }
   .title h1, .title h2, .title h3 { color: #ffffff; }
 }
 
-/* The pictures covering the left half, text on the right (Marpit:
-   ![bg left]). */
+/* The pictures covering the left half, or a third with the style width-33, text on
+   the right (Marpit: ![bg left], ![bg left:33%]). */
 @layout image-left extends title-and-content {
   group: "Marp";
   max-images: 1;
@@ -188,10 +188,16 @@ img { margin-bottom: 0.6em; }
   .body { left: 704px; width: 512px; }
   .images { content: images; left: 0; top: 0; width: 640px; height: 720px; object-fit: cover; gap: 0; }
   .footer { left: 704px; width: 320px; }
+  @style width-33 {
+    .title, .body { left: 488px; width: 728px; }
+    .images { width: 424px; }
+    .footer { left: 488px; }
+  }
+  @style width-50 { }
 }
 
-/* Text on the left, the pictures covering the right half, edge to edge
-   (Marpit: ![bg right]). */
+/* Text on the left, the pictures covering the right half, or a third, edge to
+   edge (Marpit: ![bg right], ![bg right:33%]). */
 @layout image-right extends title-and-content {
   group: "Marp";
   for: images-and-text;
@@ -201,6 +207,12 @@ img { margin-bottom: 0.6em; }
   .images { content: images; left: 640px; top: 0; width: 640px; height: 720px; object-fit: cover; gap: 0; }
   .footer { width: 320px; }
   .page { left: 384px; width: 192px; }
+  @style width-33 {
+    .title, .body { width: 728px; }
+    .images { left: 856px; width: 424px; }
+    .page { left: 600px; }
+  }
+  @style width-50 { }
 }
 
 /* Everything centered, in one region (Marpit: class lead). */

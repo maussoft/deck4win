@@ -67,6 +67,8 @@ func (sm *slideMode) slideProps() []prop {
 				sm.a.pickLayout(at)
 				sm.slideShown(sm.a.slide)
 			}},
+		{key: "style", name: "Style", help: "A variant of the layout, such as the width of the picture. The theme has them for some layouts.",
+			choices: sm.styleChoices},
 		{key: "columns", name: "Columns", help: "The number of columns, of text and pictures. The layout decides it.", fixed: true},
 		{key: "transition", name: "Transition", help: "How the slide comes in when presenting. Default: the deck's.",
 			choices: list(deck.Transitions...)},
@@ -449,7 +451,7 @@ func firstWord(s string) string {
 func (sm *slideMode) roomOf(i int) (deck.Slots, bool) {
 	d := sm.a.doc
 	name, _ := render.ChooseLayout(d.Deck, d.Theme, i)
-	return render.LayoutSlots(d.Theme, name), d.Deck.Slides[i].Layout == name
+	return render.LayoutSlots(d.Theme, name, d.Deck.Slides[i].Styles...), d.Deck.Slides[i].Layout == name
 }
 
 // current is what is in the boxes now.
@@ -486,15 +488,30 @@ func (sm *slideMode) redrawPictures() {
 	}
 }
 
+// styleChoices are the styles that the theme has for the layout of the slide,
+// and what the slide has.
+func (sm *slideMode) styleChoices() []string {
+	d, i := sm.a.doc, sm.loaded
+	if d == nil || i < 0 || i >= len(d.Deck.Slides) {
+		return nil
+	}
+	name, _ := render.ChooseLayout(d.Deck, d.Theme, i)
+	out := d.Theme.Styles(name)
+	if v := sm.meta.Style; v != "" && !slices.Contains(out, v) {
+		out = append(out, v)
+	}
+	return out
+}
+
 // showProps fills the property grid with the slide, and the defaults
 // with what the deck and the theme make of the empty fields.
 func (sm *slideMode) showProps() {
 	m := sm.meta
 	values := map[string]string{
-		"layout": m.Layout, "transition": m.Transition,
+		"layout": m.Layout, "style": m.Style, "transition": m.Transition,
 		"build": m.Build, "numbering": m.Numbering, "header": m.Header, "footer": m.Footer, "background": m.Background,
 	}
-	defaults := map[string]string{"columns": fmt.Sprint(len(sm.boxes)), "transition": "none", "build": "no", "numbering": "show",
+	defaults := map[string]string{"columns": fmt.Sprint(len(sm.boxes)), "style": "none", "transition": "none", "build": "no", "numbering": "show",
 		"deck.transition": "the theme's", "deck.build": "no", "deck.numbering": "show"}
 	if d := sm.a.doc; d != nil {
 		for _, k := range []string{"transition", "build", "numbering", "header", "footer", "background"} {
@@ -522,6 +539,8 @@ func (sm *slideMode) propChanged(key, value string) {
 		return
 	}
 	switch key {
+	case "style":
+		sm.meta.Style = value
 	case "transition":
 		if firstWord(sm.meta.Transition) != value {
 			sm.meta.Transition = value // a duration it had stays when the name does
@@ -581,7 +600,7 @@ func (sm *slideMode) read(boxes []deck.Box) *deck.SlideDoc {
 // when there is no need.
 func (sm *slideMode) layoutToKeep(sd *deck.SlideDoc) string {
 	d, i := sm.a.doc, sm.loaded
-	if render.LayoutSlots(d.Theme, sm.autoLayout(sd)) == sm.room {
+	if render.LayoutSlots(d.Theme, sm.autoLayout(sd), deck.StyleNames(sd.Meta.Style)...) == sm.room {
 		return ""
 	}
 	if len(sm.sd.Parts) == 0 || len(deck.Columns(sm.boxes)) == 0 {

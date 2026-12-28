@@ -115,6 +115,7 @@ type Part struct {
 // value of SlideMeta sets nothing.
 type SlideMeta struct {
 	Layout     string     // a layout of the theme; "" to choose by the content
+	Style      string     // styles of the layout, divided by spaces; not inherited
 	Transition Transition // how the slide comes in
 	Build      Build      // how the points of its lists come in
 	Numbering  Numbering  // whether it has a slide number

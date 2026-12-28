@@ -33,7 +33,7 @@ const (
 // section.
 type prop struct {
 	key, name, help string
-	choices         func() []string       // nil for text
+	choices         func() []string       // nil for text; without any it cannot be changed
 	required        bool                  // no empty value: no default
 	fixed           bool                  // only shown, not to change
 	show            func(v string) string // how a value is shown, nil for as it is
@@ -197,7 +197,7 @@ func (g *propGrid) beginEdit(r int) {
 	if r < 0 || r >= len(g.props) || g.props[r].key == "" {
 		return
 	}
-	if g.props[r].fixed {
+	if p := g.props[r]; p.fixed || p.choices != nil && len(p.choices()) == 0 {
 		g.selectRow(r)
 		return
 	}
@@ -377,7 +377,7 @@ func (g *propGrid) paint() {
 			v = p.show(v)
 		}
 		drawText(hdc, v, value, single, c)
-		if p.choices != nil || p.pick != nil {
+		if p.choices != nil && len(p.choices()) > 0 || p.pick != nil {
 			arrow := win.RECT{Left: rc.Right - px(18), Top: row.Top, Right: rc.Right - px(4), Bottom: row.Bottom}
 			drawText(hdc, "▾", arrow, single|0x0001, colors.textDim) // DT_CENTER
 		}

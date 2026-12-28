@@ -30,6 +30,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -69,6 +71,7 @@ type layoutDef struct {
 	slide         Decls
 	rules         []Rule
 	regions       []*Region
+	styles        []*layoutDef // @style in the layout: what each changes
 }
 
 // FontFace is a font that comes with a theme.
@@ -281,6 +284,8 @@ func (t *Theme) topNode(n node, src string) {
 		}
 	case strings.HasPrefix(n.prelude, "@layout"):
 		t.layoutNode(n, src)
+	case strings.HasPrefix(n.prelude, "@style"):
+		t.warn(src, n.line, "@style is only allowed in @layout")
 	case strings.HasPrefix(n.prelude, "@"):
 		t.warn(src, n.line, "unknown at-rule "+quote(n.prelude))
 	default:
@@ -308,7 +313,9 @@ func (t *Theme) layoutNode(n node, src string) {
 	}
 	var decls []node
 	for _, c := range n.block {
-		if c.rule {
+		if c.rule && strings.HasPrefix(c.prelude, "@") {
+			t.styleNode(c, src, l)
+		} else if c.rule {
 			t.ruleNode(c, src, &l.rules, &l.regions)
 		} else {
 			decls = append(decls, c)
@@ -323,37 +330,92 @@ func (t *Theme) layoutNode(n node, src string) {
 	l.slide.merge(d)
 }
 
+// pictureClass is a class of a picture, see deck.Image.Classes.
+var pictureClass = regexp.MustCompile(`^\.(height-(1-line|\d+(-\d+)?-lines)|align-(top|middle|bottom))$`)
+
+var styleName = regexp.MustCompile(`^[a-z_][a-z0-9_-]*$`)
+
+// styleNode reads @style name in a layout: what is different on the slides
+// that have that style.
+func (t *Theme) styleNode(n node, src string, l *layoutDef) {
+	fields := strings.Fields(strings.ToLower(n.prelude))
+	if fields[0] != "@style" {
+		t.warn(src, n.line, "unknown at-rule "+quote(n.prelude))
+		return
+	}
+	if len(fields) != 2 || !styleName.MatchString(fields[1]) {
+		t.warn(src, n.line, "expected @style and a name of letters, digits, - and _")
+		return
+	}
+	s := l.style(fields[1])
+	var decls []node
+	for _, c := range n.block {
+		if c.rule {
+			t.ruleNode(c, src, &s.rules, &s.regions)
+		} else {
+			decls = append(decls, c)
+		}
+	}
+	d := t.decls(decls, src)
+	for _, k := range []string{"for", "group"} {
+		if _, ok := d[k]; ok {
+			t.warn(src, n.line, k+" is for a layout, not for a style")
+		}
+	}
+	s.slide.merge(d)
+}
+
+// style is what a style changes in the layout.
+func (l *layoutDef) style(name string) *layoutDef {
+	for _, s := range l.styles {
+		if s.name == name {
+			return s
+		}
+	}
+	s := &layoutDef{name: name, slide: Decls{}}
+	l.styles = append(l.styles, s)
+	return s
+}
+
 // ruleNode reads a rule: a region, an element or a region and an element.
 func (t *Theme) ruleNode(n node, src string, rules *[]Rule, regions *[]*Region) {
 	d := t.decls(n.block, src)
 	for _, c := range n.block {
 		if c.rule {
-			t.warn(src, c.line, "nested rules are only allowed in @layout")
+			t.warn(src, c.line, "nested rules are only allowed in @layout and @style")
 		}
 	}
 	for _, sel := range strings.Split(n.prelude, ",") {
 		parts := strings.Fields(strings.ToLower(sel))
-		switch {
-		case len(parts) == 1 && strings.HasPrefix(parts[0], "."):
-			name := parts[0][1:]
-			found := false
-			for _, r := range *regions {
-				if r.Name == name {
-					r.Decls.merge(d)
-					found = true
-				}
-			}
-			if !found {
-				*regions = append(*regions, &Region{Name: name, Decls: d.clone()})
-			}
-		case len(parts) == 1:
-			*rules = append(*rules, Rule{Element: parts[0], Decls: d})
-		case len(parts) == 2 && strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[1], "."):
-			*rules = append(*rules, Rule{Region: parts[0][1:], Element: parts[1], Decls: d})
-		default:
+		if n := len(parts); n > 0 && pictureClass.MatchString(parts[n-1]) {
+			parts[n-1] = "img" + parts[n-1] // only pictures have a class
+		}
+		if !addRule(parts, d, rules, regions) {
 			t.warn(src, n.line, "unsupported selector "+quote(strings.TrimSpace(sel)))
 		}
 	}
+}
+
+// addRule adds a rule for a region, an element or a region and an element.
+func addRule(parts []string, d Decls, rules *[]Rule, regions *[]*Region) bool {
+	switch {
+	case len(parts) == 1 && strings.HasPrefix(parts[0], "."):
+		name := parts[0][1:]
+		for _, r := range *regions {
+			if r.Name == name {
+				r.Decls.merge(d)
+				return true
+			}
+		}
+		*regions = append(*regions, &Region{Name: name, Decls: d.clone()})
+	case len(parts) == 1:
+		*rules = append(*rules, Rule{Element: parts[0], Decls: d})
+	case len(parts) == 2 && strings.HasPrefix(parts[0], ".") && !strings.HasPrefix(parts[1], "."):
+		*rules = append(*rules, Rule{Region: parts[0][1:], Element: parts[1], Decls: d})
+	default:
+		return false
+	}
+	return true
 }
 
 // decls collects declarations, with url() made absolute.
@@ -429,9 +491,8 @@ type Layout struct {
 	rules   []Rule
 }
 
-// Resolve returns a layout; an unknown name gives the regions and rules
-// outside layouts only.
-func (t *Theme) Resolve(name string) *Layout {
+// chain is a layout with those it extends, which come first.
+func (t *Theme) chain(name string) []*layoutDef {
 	var chain []*layoutDef
 	seen := map[string]bool{}
 	for n := name; n != "" && !seen[n]; {
@@ -442,6 +503,43 @@ func (t *Theme) Resolve(name string) *Layout {
 		}
 		chain = append([]*layoutDef{l}, chain...)
 		n = l.extends
+	}
+	return chain
+}
+
+// Styles lists the styles that slides with a layout can have, also those of
+// the layouts it extends, in the theme's order.
+func (t *Theme) Styles(name string) []string {
+	var out []string
+	for _, l := range t.chain(name) {
+		for _, s := range l.styles {
+			if !slices.Contains(out, s.name) {
+				out = append(out, s.name)
+			}
+		}
+	}
+	return out
+}
+
+// Resolve returns a layout with styles; an unknown name gives the regions and
+// rules outside layouts only. Styles that the layout does not have are left
+// out. The later ones of the theme win.
+func (t *Theme) Resolve(name string, styles ...string) *Layout {
+	chain := t.chain(name)
+	if len(styles) > 0 {
+		layouts := chain
+		for _, n := range t.Styles(name) {
+			if !slices.Contains(styles, n) {
+				continue
+			}
+			for _, l := range layouts {
+				for _, s := range l.styles {
+					if s.name == n {
+						chain = append(chain, s)
+					}
+				}
+			}
+		}
 	}
 	out := &Layout{Name: name, Slide: t.slide.clone(), Vars: map[string]string{}}
 	addRegions := func(rs []*Region) {
@@ -502,6 +600,18 @@ func (l *Layout) Element(region, element string) Decls {
 		}
 	}
 	return d
+}
+
+// Picture returns the declarations for a picture with classes in a region:
+// those for img, and those for its classes, which win. own has only the
+// latter.
+func (l *Layout) Picture(region string, classes []string) (all, own Decls) {
+	all, own = l.Element(region, "img"), Decls{}
+	for _, c := range classes {
+		own.merge(l.Element(region, "img."+c))
+	}
+	all.merge(own)
+	return all, own
 }
 
 // Value returns a declaration with var() replaced.

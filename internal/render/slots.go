@@ -9,10 +9,10 @@ import (
 	"github.com/maussoft/deck4win/internal/theme"
 )
 
-// LayoutSlots tells what content a layout has regions for.
-func LayoutSlots(th *theme.Theme, name string) deck.Slots {
+// LayoutSlots tells what content a layout with styles has regions for.
+func LayoutSlots(th *theme.Theme, name string, styles ...string) deck.Slots {
 	var s deck.Slots
-	L := th.Resolve(name)
+	L := th.Resolve(name, styles...)
 	picturesAt, textAt := 0.0, math.Inf(1)
 	for _, reg := range L.Regions {
 		kind := strings.ToLower(strings.TrimSpace(L.Value(reg.Decls, "content")))

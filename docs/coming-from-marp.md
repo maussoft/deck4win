@@ -27,13 +27,13 @@ are published at [marpit.marp.app](https://marpit.marp.app/).
 | `***` and `___` | slide breaks [^md] | [parts](decks.md#parts) of one slide, for columns |
 | Slides at headings | `headingDivider` directive [^dir] | `split: 2` in the front matter |
 | Front matter | YAML, holds directives [^dir] | `key: value` pairs, values for the theme |
-| Directives | global and local, in front matter or comments, `_` for one slide [^dir] | a front matter per slide, with `layout`, `transition`, `build` and `notes` |
+| Directives | global and local, in front matter or comments, `_` for one slide [^dir] | a front matter per slide, with `layout`, `style`, `transition`, `build` and `notes` |
 | Presenter notes | HTML comments that are not directives [^usage] | the `notes` field of a slide; HTML comments too |
 | Header and footer | `header`, `footer` directives, with Markdown [^dir] | regions with templates, such as `content: "{footer}"` |
 | Page numbers | `paginate` directive, styled with `section::after` [^dir] [^theme] | a region with `content: "{page} / {pages}"` |
-| Per-slide look | `class`, `backgroundColor`, `color`, `style` ... [^dir] | a layout of the theme, named on the slide |
-| Picture size | `![w:200 h:100](x.png)` [^img] | decided by the layout |
-| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)` [^img] | the `image`, `image-left` and `image-right` layouts, which cover their half edge to edge |
+| Per-slide look | `class`, `backgroundColor`, `color`, `style` ... [^dir] | a layout of the theme, and a style of that layout, named on the slide |
+| Picture size | `![w:200 h:100](x.png)` [^img] | decided by the layout, or a height in lines of text: `![](x.png "5 lines")` |
+| Background pictures | `![bg](x.jpg)`, split `![bg left](x.jpg)`, `![bg left:33%](x.jpg)` [^img] | the `image`, `image-left` and `image-right` layouts, which cover their half edge to edge |
 | Picture filters | `![sepia blur:5px](x.png)` [^img] | no |
 | Lists appearing one by one | `*` bullets [^frag] | the same: `*` bullets and `1)` numbers build; or `build: yes` |
 | Transitions | `transition` directive, in Marp CLI | `transition: fade` in the front matter, a slide's or the deck's |
@@ -131,10 +131,11 @@ where a picture goes and how large it is:
 
 | Marpit                                  | In deck4win                                                                          |
 | --------------------------------------- | ------------------------------------------------------------------------------------ |
-| `![w:300](chart.png)`                   | `![Revenue chart](chart.png)`; the layout sizes it                                   |
+| `![w:300](chart.png)`                   | `![Revenue chart](chart.png "5 lines")`: a height in lines of text, or let a layout size it |
 | `![bg](photo.jpg)` with a heading       | the picture alone on the slide gets the `image` layout: full slide, heading on a band |
 | `![bg right](photo.jpg)` with text      | text and a picture get the `image-right` layout: the picture covers the right half   |
 | `![bg left](photo.jpg)` with text       | `layout: image-left` in the slide's front matter                      |
+| `![bg left:33%](photo.jpg)`             | `layout: image-left` with `style: width-33`; the theme decides which widths there are |
 | `![bg](texture.png)` as decoration      | a `background: url(texture.png)` in the theme, on a layout                            |
 | `![sepia](photo.jpg)`                   | edit the picture                                                                     |
 
@@ -180,7 +181,8 @@ What must be rewritten:
   footer become regions with `left`, `top`, `width` and `height`;
 - `section::after` for page numbers becomes a region with
   `content: "{page} / {pages}"`;
-- `section.lead` and other classes become `@layout lead`;
+- `section.lead` and other classes become `@layout lead`, or a `@style` in a
+  layout when they are a variant of it;
 - selectors with combinators (`section > h1`, `ul ul`) become element rules,
   possibly per region (`.title h1`);
 - the `/* @theme name */` comment can stay, it is a comment; the name of a

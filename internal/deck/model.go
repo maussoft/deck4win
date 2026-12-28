@@ -37,6 +37,7 @@ type SlideDoc struct {
 // the value of the document meta.
 type SlideMeta struct {
 	Layout     string // a layout of the theme, or "" for the automatic one
+	Style      string // a style of the layout, such as width-33, or more of them
 	Transition string // none, fade, push, wipe or zoom, perhaps with a duration
 	Build      string // yes: all lists appear item by item; no
 	Notes      string // the speaker notes
@@ -54,6 +55,9 @@ func (m SlideMeta) Fields() []Field {
 	var out []Field
 	if m.Layout != "" {
 		out = append(out, Field{"layout", m.Layout})
+	}
+	if m.Style != "" {
+		out = append(out, Field{"style", m.Style})
 	}
 	if m.Transition != "" {
 		out = append(out, Field{"transition", m.Transition})
@@ -119,6 +123,7 @@ func ParseDocument(src string) *Document {
 	for _, s := range parsed.Slides {
 		sd := &SlideDoc{Meta: SlideMeta{
 			Layout:     s.Meta["layout"],
+			Style:      s.Meta["style"],
 			Transition: s.Meta["transition"],
 			Build:      s.Meta["build"],
 			Notes:      s.Meta["notes"],

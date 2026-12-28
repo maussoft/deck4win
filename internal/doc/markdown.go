@@ -309,7 +309,7 @@ func (m *mdReader) inlines(n ast.Node, base Run) []Run {
 			case *ast.Image:
 				var img *Image
 				if m.links {
-					img = &Image{Src: string(v.Destination), Lines: deck.PictureLines(string(v.Title))}
+					img = &Image{Src: string(v.Destination), Style: *deck.NewImage("", "", string(v.Title))}
 				} else {
 					img = m.image(string(v.Destination))
 				}
@@ -794,7 +794,7 @@ func (w *mdWriter) inline(runs []Run, inTable bool) string {
 				}
 				continue
 			}
-			img := "![" + escapeInline(s.img.Alt) + "](" + url + deck.PictureTitle(s.img.Lines) + ")"
+			img := "![" + escapeInline(s.img.Alt) + "](" + url + s.img.Style.Title() + ")"
 			if s.st.link != "" {
 				img = "[" + img + "](" + linkURL(s.st.link) + ")"
 			}

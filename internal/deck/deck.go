@@ -39,6 +39,8 @@ type Slide struct {
 	Meta map[string]string
 	// Layout is the layout the slide names (layout: two-content), or "".
 	Layout string
+	// Styles are the styles of the layout that the slide has (style: width-33).
+	Styles []string
 	// Transition is the transition the slide comes in with (transition:
 	// fade), or "" for the one of the deck or the theme.
 	Transition string
@@ -87,12 +89,12 @@ type (
 		Head  [][]Inline
 		Rows  [][][]Inline
 	}
-	// Image is a picture on a paragraph of its own: content, which the
-	// layout places. Pictures inside text are left out (their alt text is
-	// shown instead).
+	// Image is a picture. On a paragraph of its own it is content, which the
+	// layout places; within a line of text it is part of an Inline.
 	Image struct {
 		Src, Alt string
-		Lines    float64 // the height in lines of text, 0 for what is free
+		Lines    float64 // the height in lines of text
+		Align    string  // in the line: top, middle, or "" for bottom
 	}
 	// Break is a thematic break (*** or ___): it divides a slide into
 	// parts, which a layout can place side by side.
@@ -125,8 +127,9 @@ func (*Image) block()     {}
 func (*Break) block()     {}
 
 // Inline is a run of text with its emphasis. Break is a hard line break
-// (its Text is empty).
+// (its Text is empty). A picture has its alt text as Text.
 type Inline struct {
+	Image  *Image
 	Text   string
 	Bold   bool
 	Italic bool
@@ -151,7 +154,7 @@ func PlainText(in []Inline) string {
 // SlideKeys are the meta fields of a slide. A slide's front matter has
 // only these, so that a slide that starts with "Price: 10 euro" is still
 // content.
-var SlideKeys = []string{"layout", "transition", "build", "notes", "numbering", "background", "header", "footer"}
+var SlideKeys = []string{"layout", "style", "transition", "build", "notes", "numbering", "background", "header", "footer"}
 
 func isSlideKey(k string) bool {
 	for _, s := range SlideKeys {
@@ -195,6 +198,7 @@ func Parse(src string) *Deck {
 	flush := func(to int) {
 		s := &Slide{Line: from, EndLine: to - 1, Sep: sep, MetaEnd: metaEnd, Meta: meta}
 		s.Layout = strings.ToLower(meta["layout"])
+		s.Styles = StyleNames(meta["style"])
 		s.Transition = strings.ToLower(meta["transition"])
 		if n := strings.TrimSpace(meta["notes"]); n != "" {
 			s.Notes = append(s.Notes, n)
@@ -276,6 +280,12 @@ func hasContent(lines []string) bool {
 		}
 	}
 	return false
+}
+
+// StyleNames reads the value of style: one or more names, divided by spaces
+// or commas.
+func StyleNames(v string) []string {
+	return strings.FieldsFunc(strings.ToLower(v), func(r rune) bool { return r == ' ' || r == ',' || r == '\t' || r == '\n' })
 }
 
 // Builds are the values of build: other than no, the way the items of

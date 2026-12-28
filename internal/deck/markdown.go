@@ -135,7 +135,7 @@ func (r *reader) imagesOnly(n ast.Node) []Block {
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
 		switch v := c.(type) {
 		case *ast.Image:
-			imgs = append(imgs, &Image{Src: string(v.Destination), Alt: plain(v, r.src), Lines: PictureLines(string(v.Title))})
+			imgs = append(imgs, r.image(v))
 		case *ast.Text:
 			if strings.TrimSpace(string(v.Segment.Value(r.src))) != "" {
 				return nil
@@ -145,6 +145,10 @@ func (r *reader) imagesOnly(n ast.Node) []Block {
 		}
 	}
 	return imgs
+}
+
+func (r *reader) image(v *ast.Image) *Image {
+	return NewImage(string(v.Destination), plain(v, r.src), string(v.Title))
 }
 
 // textOf is the text of a text node as it is shown: with the backslash
@@ -186,7 +190,7 @@ func (r *reader) inlines(parent ast.Node, st style) []Inline {
 		if s == "" {
 			return
 		}
-		if n := len(out); n > 0 && !out[n-1].Break {
+		if n := len(out); n > 0 && !out[n-1].Break && out[n-1].Image == nil {
 			last := &out[n-1]
 			if last.Bold == st.bold && last.Italic == st.italic && last.Code == st.code && last.Strike == st.strike && last.Link == st.link {
 				last.Text += s
@@ -236,7 +240,8 @@ func (r *reader) inlines(parent ast.Node, st style) []Inline {
 			}
 			add(string(v.Label(r.src)), s)
 		case *ast.Image:
-			add(plain(v, r.src), st)
+			im := r.image(v)
+			out = append(out, Inline{Image: im, Text: im.Alt, Bold: st.bold, Italic: st.italic, Strike: st.strike, Link: st.link})
 		case *east.TaskCheckBox:
 			if v.IsChecked {
 				out = append(out, Inline{Text: "\x00task+"})
@@ -255,7 +260,7 @@ func (r *reader) inlines(parent ast.Node, st style) []Inline {
 // appendInlines appends b to a, joining runs with the same emphasis.
 func appendInlines(a, b []Inline) []Inline {
 	for _, in := range b {
-		if n := len(a); n > 0 && !in.Break && !a[n-1].Break && !strings.HasPrefix(in.Text, "\x00") && !strings.HasPrefix(a[n-1].Text, "\x00") {
+		if n := len(a); n > 0 && !in.Break && !a[n-1].Break && in.Image == nil && a[n-1].Image == nil && !strings.HasPrefix(in.Text, "\x00") && !strings.HasPrefix(a[n-1].Text, "\x00") {
 			last := &a[n-1]
 			if last.Bold == in.Bold && last.Italic == in.Italic && last.Code == in.Code && last.Strike == in.Strike && last.Link == in.Link {
 				last.Text += in.Text
@@ -268,7 +273,7 @@ func appendInlines(a, b []Inline) []Inline {
 }
 
 func trimLeadingSpace(in []Inline) []Inline {
-	if len(in) > 0 {
+	if len(in) > 0 && in[0].Image == nil {
 		in[0].Text = strings.TrimLeft(in[0].Text, " ")
 		if in[0].Text == "" && !in[0].Break {
 			in = in[1:]

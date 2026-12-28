@@ -122,7 +122,7 @@ func (sm *slideMode) putPictures(at int, links []string) {
 	}
 	// In the text, at the caret.
 	markdown := strings.Join(pictures, " ")
-	sm.parts[at].InsertLines(sm.part.Markers(markdown))
+	sm.parts[at].InsertWords(strings.Join(sm.part.Markers(markdown), " "))
 	sm.touched[at], sm.typed[at], sm.dirty = true, true, true
 	now := sm.current()
 	for _, l := range links {

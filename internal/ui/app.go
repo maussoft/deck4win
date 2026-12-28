@@ -746,15 +746,28 @@ func (a *App) setLayouts(name string) {
 	// layout has none.
 	parts := func(s *deck.SlideDoc, i int) []string {
 		from, _ := render.ChooseLayout(a.doc.Deck, a.doc.Theme, i)
-		old, room := render.LayoutSlots(a.doc.Theme, from), render.LayoutSlots(a.doc.Theme, name)
+		old, room := render.LayoutSlots(a.doc.Theme, from, a.doc.Deck.Slides[i].Styles...), render.LayoutSlots(a.doc.Theme, name)
 		if name == "" || !old.Pictures || room.Pictures || room.Parts < 2 {
 			return s.Parts
 		}
 		return deck.Columns(deck.Boxes(s.Parts, old, true))
 	}
+	// Styles that the new layout does not have go.
+	style := func(s *deck.SlideDoc, i int) string {
+		to := name
+		if to == "" {
+			to, _ = render.ChooseLayout(&deck.Deck{Meta: a.doc.Deck.Meta, Slides: withoutLayout(a.doc.Deck.Slides, i)}, a.doc.Theme, i)
+		}
+		have, all := a.doc.Theme.Styles(to), deck.StyleNames(s.Meta.Style)
+		keep := slices.DeleteFunc(slices.Clone(all), func(n string) bool { return !slices.Contains(have, n) })
+		if len(keep) == len(all) {
+			return s.Meta.Style
+		}
+		return strings.Join(keep, " ")
+	}
 	if len(a.sm.drawer.selected()) < 2 {
 		d := deck.ParseDocument(a.text)
-		if a.slide >= len(d.Slides) || slices.Equal(parts(d.Slides[a.slide], a.slide), d.Slides[a.slide].Parts) {
+		if a.slide >= len(d.Slides) || style(d.Slides[a.slide], a.slide) == d.Slides[a.slide].Meta.Style && slices.Equal(parts(d.Slides[a.slide], a.slide), d.Slides[a.slide].Parts) {
 			a.setLayout(name)
 			return
 		}
@@ -762,6 +775,7 @@ func (a *App) setLayouts(name string) {
 	a.slideOp(func(d *deck.Document, sel []int) []int {
 		for _, i := range sel {
 			d.Slides[i].Parts = parts(d.Slides[i], i)
+			d.Slides[i].Meta.Style = style(d.Slides[i], i)
 			d.Slides[i].Meta.Layout = name
 		}
 		return sel
@@ -1273,11 +1287,11 @@ func (a *App) dropdown(id uint16, at win.POINT) {
 	}
 	defer m.DestroyMenu()
 	a.choose(a.popup(m, at))
-	a.ed.Hwnd().SetFocus()
+	a.sm.focus()
 }
 
 func (a *App) menuBar(index int, at win.POINT) {
-	defer a.ed.Hwnd().SetFocus()
+	defer a.sm.focus()
 	a.reparse()
 	m, _ := win.CreatePopupMenu()
 	defer m.DestroyMenu() // destroys the submenus too

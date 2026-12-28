@@ -5,6 +5,8 @@
 // All lengths are in points (1/72 inch).
 package doc
 
+import "github.com/maussoft/deck4win/internal/deck"
+
 import (
 	"strings"
 )
@@ -86,8 +88,8 @@ type Image struct {
 	Format        string  // "png" or "jpeg"
 	Width, Height float64 // points
 	Alt           string
-	Src           string  // the link it was read from in Markdown, or ""
-	Lines         float64 // the height on a slide in lines of text, or 0
+	Src           string     // the link it was read from in Markdown, or ""
+	Style         deck.Image // the height and place in the line on a slide
 }
 
 // Table is a grid of cells.

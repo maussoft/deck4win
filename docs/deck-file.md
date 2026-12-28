@@ -197,8 +197,8 @@ deck, but with a front matter of its own instead of one between `---`
 lines:
 
 - An optional **front matter**, between `---` on the first line and the
-  next `---` line, with the slide meta: `layout`, `transition`, `build`,
-  `notes`, `numbering`, `background`, `header`, `footer`. Unlike in a
+  next `---` line, with the slide meta: `layout`, `style`, `transition`,
+  `build`, `notes`, `numbering`, `background`, `header`, `footer`. Unlike in a
   single-file deck, any key is allowed here: there is no slide content to
   mistake it for. Keys a theme uses as `{name}` in a template work per
   slide.

@@ -122,7 +122,7 @@ func splitPictures(part string, most int) (texts, pictures string, n int, first 
 		var b []string
 		for _, im := range imgs {
 			im := im.(*Image)
-			b = append(b, "!["+EscapeText(im.Alt)+"]("+im.Src+PictureTitle(im.Lines)+")")
+			b = append(b, "!["+EscapeText(im.Alt)+"]("+im.Src+im.Title()+")")
 		}
 		return strings.Join(b, " ")
 	}
@@ -187,42 +187,68 @@ func PictureMarkdown(alt, link string) string {
 	return "![" + EscapeText(alt) + "](" + link + ")"
 }
 
-var pictureLines = regexp.MustCompile(`^\s*(\d+(?:[.,]\d+)?)\s*(?:lines?)?\s*$`)
+var (
+	pictureHeight = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
+	pictureAlign  = regexp.MustCompile(`\b(top|middle)\b`)
+	pictureTitle  = regexp.MustCompile(`^\s*(?:\d+(?:[.,]\d+)?\s*lines?)?\s*,?\s*(?:top|middle|bottom)?\s*$`)
+)
 
-// ParseLines reads the height of a picture, such as "5 lines" or "5". It is
-// 0 when s is not one.
-func ParseLines(s string) float64 {
-	m := pictureLines.FindStringSubmatch(s)
-	if m == nil {
-		return 0
+// Style reads the height and the place in the line of a picture from text
+// such as "5 lines, middle". They are one line and the bottom when s does not
+// have them.
+func (im *Image) Style(s string) {
+	s = strings.ToLower(s)
+	im.Lines, im.Align = 1, pictureAlign.FindString(s)
+	if n, _ := strconv.ParseFloat(strings.Replace(pictureHeight.FindString(s), ",", ".", 1), 64); n > 0 {
+		im.Lines = min(n, 99)
 	}
-	n, _ := strconv.ParseFloat(strings.Replace(m[1], ",", ".", 1), 64)
-	return min(n, 99)
 }
 
-// FormatLines writes the height of a picture.
-func FormatLines(n float64) string {
-	if n == 1 {
+// Height writes the height: 1 line, 5 lines.
+func (im *Image) Height() string {
+	if im.Lines <= 0 || im.Lines == 1 {
 		return "1 line"
 	}
-	return strconv.FormatFloat(n, 'f', -1, 64) + " lines"
+	return strconv.FormatFloat(im.Lines, 'f', -1, 64) + " lines"
 }
 
-// PictureLines is the height in the title of a picture in the Markdown:
-// ![A chart](chart.svg "5 lines"). Any other title has no meaning.
-func PictureLines(title string) float64 {
-	if !strings.Contains(title, "line") {
-		return 0
+// Classes are the names of the height and the place in the line in a theme:
+// height-1-line, height-5-lines or height-2-5-lines, and align-top,
+// align-middle or align-bottom.
+func (im *Image) Classes() []string {
+	align := im.Align
+	if align == "" {
+		align = "bottom"
 	}
-	return ParseLines(title)
+	return []string{"height-" + strings.NewReplacer(" ", "-", ".", "-").Replace(im.Height()), "align-" + align}
 }
 
-// PictureTitle writes the height as a title, with a space before it.
-func PictureTitle(lines float64) string {
-	if lines <= 0 {
+// Title writes the style as the title of the picture in the Markdown, with a
+// space before it: ![A chart](chart.svg "5 lines, middle"). It is empty for
+// one line at the bottom.
+func (im *Image) Title() string {
+	var out []string
+	if h := im.Height(); h != "1 line" {
+		out = append(out, h)
+	}
+	if im.Align != "" {
+		out = append(out, im.Align)
+	}
+	if len(out) == 0 {
 		return ""
 	}
-	return ` "` + FormatLines(lines) + `"`
+	return ` "` + strings.Join(out, ", ") + `"`
+}
+
+// NewImage is a picture with the style in its title; any other title has no
+// meaning.
+func NewImage(src, alt, title string) *Image {
+	im := &Image{Src: src, Alt: alt}
+	if !pictureTitle.MatchString(strings.ToLower(title)) {
+		title = ""
+	}
+	im.Style(title)
+	return im
 }
 
 // JoinBoxes makes the parts of a slide of its boxes. Boxes that were only

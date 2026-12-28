@@ -81,12 +81,13 @@ The new one takes two.
   below).
 - A line with only `---` starts a new slide (not inside a code block).
 - A slide can start with a front matter of its own, the slide meta, ended by
-  another `---`: `layout` picks a layout of the theme, `transition` how the
+  another `---`: `layout` picks a layout of the theme and `style` a variant of
+  that layout (`layout: image-left`, `style: width-33`), `transition` how the
   slide comes in (`fade`, `push`, `wipe`, `zoom`), `build` how the points of its
   lists come in (`no` for all at once, `appear`, `fade` or `slide`, one by
   one), and `notes` holds the speaker notes (`notes: |`
-  for several lines). The layout is the only thing a deck can say about the
-  look: it names a layout, it does not describe one.
+  for several lines). The layout and its style are the only things a deck can
+  say about the look: it names them, it does not describe them.
 - `***` or `___` divides a slide into parts, for columns.
 - Lists written with `*` bullets (or `1)` numbers) build, as in Marpit.
 - HTML comments are speaker notes too, and `<!-- layout: name -->` works, for
@@ -118,7 +119,9 @@ your own has its own layouts and choices, see
 [Themes](docs/themes.md#which-slides-get-a-layout).
 
 The Layout button in the toolbar shows the layout of the current slide and can
-pick another one; it writes or removes the `layout` field for you.
+pick another one; it writes or removes the `layout` field for you. Some layouts
+have styles, such as `width-33` for a picture that covers a third of the slide
+instead of half; Style in the property grid lists them.
 
 ## The slide editor
 
@@ -139,18 +142,19 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   only a title. When a layout has fewer, the content of the others joins the
   last one.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
-  dropped on the window. In a text column the picture is a line in the text:
-  `[picture: chart.svg, height: auto]`. Change `auto` to a number of lines,
-  such as `5 lines`, to set its height; `auto` is the room that the text
-  leaves. There can be any number of them. The layouts with a place for a
-  picture, such as Image right, have a picture column for one: another
-  picture there replaces it. It is the first picture of the slide. A picture
-  from another folder is copied next to the deck. Right-click a picture column to replace or remove the picture, or
-  to make it the background of the slide.
+  dropped on the window. In a text column the picture goes in the text at the
+  caret, as `[picture: chart.svg, height: 1 line, align: bottom]`. Change the
+  height to any number of lines, such as `5 lines`, and the place in the line
+  to `top`, `middle` or `bottom`. There can be any number of them. The
+  layouts with a place for a picture, such as Image right, have a picture
+  column for one: another picture there replaces it. It is the first picture
+  of the slide. A picture from another folder is copied next to the deck.
+  Right-click a picture column to replace or remove the picture, or to make
+  it the background of the slide.
 - **The property grid** on the right is a table of names and values, as in
   the Properties window of Visual Basic. Under Slide are the slide's layout,
-  columns, transition, build, numbering, header, footer and background;
-  under Deck the defaults for every slide. An empty value is the default,
+  its style, columns, transition, build, numbering, header, footer and
+  background; under Deck the defaults for every slide. An empty value is the default,
   shown dimmed. Click a value (or press Enter or F2) to change it, Delete to
   empty it. Background has a menu to choose a picture, or to move the
   background to a column. Columns only shows what the layout has.

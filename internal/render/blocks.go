@@ -135,6 +135,10 @@ func (c *ctx) spans(in []deck.Inline, st textStyle) []span {
 		}
 		s := st
 		s.background = color.NRGBA{}
+		if r.Image != nil {
+			out = append(out, span{pic: c.inlinePicture(r.Image, st), st: st, link: r.Link})
+			continue
+		}
 		if r.Bold {
 			s.bold = true
 			s = c.inherit(s, c.L.Element(c.region, "strong"))
@@ -479,48 +483,83 @@ func (c *ctx) picture(src string) *Image {
 	return nil
 }
 
-// imageRow lays out pictures side by side, as high as the images budget
-// of the region allows (see ctx.imgRowH), or as high as they say.
+// lineOf is the height of a line of text.
+func lineOf(st textStyle) float64 {
+	if st.lineHeight <= 0 {
+		return st.size * 1.2
+	}
+	return st.size * st.lineHeight
+}
+
+// pictureHeight is the height of a picture next to or in text: that of its
+// class in the theme, or else the lines it says.
+func (c *ctx) pictureHeight(im *deck.Image, text textStyle) float64 {
+	_, own := c.L.Picture(c.region, im.Classes())
+	if v := c.value(own, "height"); v != "" && !strings.HasSuffix(v, "%") {
+		if h, ok := c.length(v, text.size, 0); ok && h > 0 {
+			return h
+		}
+	}
+	return max(im.Lines, 0.1) * lineOf(text)
+}
+
+// pictureAlign is the place of a picture in its line: what the theme has for
+// its class, what the picture says, or what the theme has for all pictures.
+func (c *ctx) pictureAlign(im *deck.Image) string {
+	all, own := c.L.Picture(c.region, im.Classes())
+	v := c.value(own, "vertical-align")
+	if v == "" {
+		v = im.Align
+	}
+	if v == "" {
+		v = c.value(all, "vertical-align")
+	}
+	return strings.ToLower(v)
+}
+
+// inlinePicture is a picture in a line of text.
+func (c *ctx) inlinePicture(im *deck.Image, text textStyle) *inlinePicture {
+	p := &inlinePicture{im: c.picture(im.Src), alt: im.Alt, h: c.pictureHeight(im, text), align: c.pictureAlign(im)}
+	p.w = p.h * p.im.ratio()
+	return p
+}
+
+// ratio is the width of a picture divided by its height.
+func (im *Image) ratio() float64 {
+	if im == nil || im.W <= 0 || im.H <= 0 {
+		return 4.0 / 3
+	}
+	return float64(im.W) / float64(im.H)
+}
+
+// imageRow lays out pictures side by side, smaller when they do not fit in
+// the width.
 func (c *ctx) imageRow(imgs []*deck.Image, width float64, base textStyle) laid {
-	d := c.L.Element(c.region, "img")
+	d, _ := c.L.Picture(c.region, imgs[0].Classes())
 	st := c.inherit(base, d)
 	bx := c.box(d, st.size, width)
+	for _, im := range imgs[1:] {
+		d, _ := c.L.Picture(c.region, im.Classes())
+		b := c.box(d, st.size, width)
+		bx.marginTop, bx.marginBottom = max(bx.marginTop, b.marginTop), max(bx.marginBottom, b.marginBottom)
+	}
 	out := laid{flow: flow{first: -1}, mt: bx.marginTop, mb: bx.marginBottom}
-	// A height in lines is of the text around it. Pictures without one get
-	// the height of the highest next to them, or else what the text leaves.
+	// A height in lines is of the text around it.
 	text := c.inherit(base, c.L.Element(c.region, "p"))
-	line := text.size * text.lineHeight
-	if text.lineHeight <= 0 {
-		line = text.size * 1.2
-	}
-	rowH := 0.0
-	for _, im := range imgs {
-		rowH = max(rowH, im.Lines*line)
-	}
-	if rowH == 0 {
-		c.imgRows++
-		if c.imgRowH <= 0 {
-			return out
-		}
-		rowH = c.imgRowH
-	}
 	gap := 16 * c.scale
 	type pic struct {
 		im  *Image
 		alt string
 		ar  float64
 		h   float64
+		at  string
 	}
 	var pics []pic
-	sumW := 0.0
+	sumW, rowH := 0.0, 0.0
 	for _, im := range imgs {
-		p := pic{im: c.picture(im.Src), alt: im.Alt, ar: 4.0 / 3, h: rowH}
-		if im.Lines > 0 {
-			p.h = im.Lines * line
-		}
-		if p.im != nil && p.im.W > 0 && p.im.H > 0 {
-			p.ar = float64(p.im.W) / float64(p.im.H)
-		}
+		p := pic{im: c.picture(im.Src), alt: im.Alt, h: c.pictureHeight(im, text), at: c.pictureAlign(im)}
+		rowH = max(rowH, p.h)
+		p.ar = p.im.ratio()
 		pics = append(pics, p)
 		sumW += p.h * p.ar
 	}
@@ -537,10 +576,17 @@ func (c *ctx) imageRow(imgs []*deck.Image, width float64, base textStyle) laid {
 	for _, p := range pics {
 		h := s * p.h
 		w := h * p.ar
+		y := s*rowH - h
+		switch p.at {
+		case "top", "text-top":
+			y = 0
+		case "middle":
+			y /= 2
+		}
 		if p.im != nil {
-			out.items = append(out.items, &Picture{X: x, Y: 0, W: w, H: h, Image: p.im})
+			out.items = append(out.items, &Picture{X: x, Y: y, W: w, H: h, Image: p.im})
 		} else {
-			out.items = append(out.items, c.placeholder(Box{x, 0, w, h}, p.alt, st)...)
+			out.items = append(out.items, c.placeholder(Box{x, y, w, h}, p.alt, st)...)
 		}
 		x += w + gap
 	}

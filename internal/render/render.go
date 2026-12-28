@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -99,10 +100,19 @@ func slideKinds(d *deck.Deck, i int) []string {
 // for its pictures.
 func (r *Renderer) Slide(d *deck.Deck, th *theme.Theme, i int, dir string) *Page {
 	name, warning := ChooseLayout(d, th, i)
-	L := th.Resolve(name)
+	L := th.Resolve(name, d.Slides[i].Styles...)
 	c := &ctx{r: r, L: L, dir: dir, deck: d, scale: 1, page: &Page{Layout: name, Step: map[Item]int{}}}
 	if warning != "" {
 		c.warn(warning)
+	}
+	for _, s := range d.Slides[i].Styles {
+		if have := th.Styles(name); !slices.Contains(have, s) {
+			only := ""
+			if len(have) > 0 {
+				only = ", only " + strings.Join(have, ", ")
+			}
+			c.warn(fmt.Sprintf("slide %d: layout %s has no style %q%s", i+1, name, s, only))
+		}
 	}
 	slide := d.Slides[i]
 	c.page.Notes = slide.Notes
@@ -187,8 +197,6 @@ type ctx struct {
 	w, h, rem float64
 	scale     float64
 	region    string
-	imgRowH   float64
-	imgRows   int
 	step      int // the last build step handed out
 	page      *Page
 }
@@ -380,16 +388,7 @@ func (c *ctx) regionItems(reg *theme.Region, base textStyle, ct *content) {
 		c.scale = scale
 		c.step = firstStep
 		s := c.inherit(c.inherit(rootStyle, c.L.Slide), d) // absolute sizes follow the scale
-		c.imgRowH, c.imgRows = 0, 0
-		f := c.blocks(blocks, inner.W, s, 0)
-		if c.imgRows > 0 {
-			rest := inner.H - f.h
-			c.imgRowH = max(rest, inner.H*0.25) / float64(c.imgRows)
-			c.imgRows = 0
-			c.step = firstStep
-			f = c.blocks(blocks, inner.W, s, 0)
-		}
-		return f
+		return c.blocks(blocks, inner.W, s, 0)
 	}
 	f := lay(1)
 	if f.h > inner.H+0.5 && fit {

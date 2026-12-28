@@ -65,6 +65,9 @@ func walk(blocks []deck.Block, f func(deck.Block)) {
 
 func links(in []deck.Inline, add func(string)) {
 	for _, r := range in {
+		if r.Image != nil {
+			add(r.Image.Src)
+		}
 		if r.Link != "" && !strings.HasPrefix(r.Link, "mailto:") {
 			add(r.Link)
 		}
@@ -101,11 +104,12 @@ func (d *Deck) Unused() []Path {
 var (
 	keyName    = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 	layoutName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+	styleNames = regexp.MustCompile(`^[a-z_][a-z0-9_-]*( [a-z_][a-z0-9_-]*)*$`)
 	langTag    = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`)
 	// knownKeys are the keys with a field of their own; Values may not
 	// use them.
 	knownKeys = map[string]bool{"title": true, "author": true, "date": true, "lang": true, "theme": true,
-		"layout": true, "transition": true, "build": true, "numbering": true, "background": true,
+		"layout": true, "style": true, "transition": true, "build": true, "numbering": true, "background": true,
 		"header": true, "footer": true, "notes": true, "split": true}
 )
 
@@ -227,6 +231,9 @@ func (v *validator) meta() {
 	if m.Defaults.Layout != "" {
 		v.fail("index.md: a layout is for one slide, not the deck")
 	}
+	if m.Defaults.Style != "" {
+		v.fail("index.md: a style is for one slide, not the deck")
+	}
 	if m.Defaults.Notes != "" {
 		v.fail("index.md: notes are for one slide, not the deck")
 	}
@@ -252,6 +259,9 @@ func (v *validator) values(where string, values []Value) {
 func (v *validator) slideMeta(where string, m *SlideMeta) {
 	if m.Layout != "" && !layoutName.MatchString(m.Layout) {
 		v.fail("%s: layout %q is not lowercase a-z, 0-9, - and _", where, m.Layout)
+	}
+	if m.Style != "" && !styleNames.MatchString(m.Style) {
+		v.fail("%s: style %q is not class names of lowercase a-z, 0-9, - and _", where, m.Style)
 	}
 	t := m.Transition
 	switch {

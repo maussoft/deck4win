@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"strings"
 	"syscall"
+	"unicode"
 	"unsafe"
 
 	"github.com/maussoft/deck4win/internal/doc"
@@ -194,18 +195,17 @@ func (b *richBox) SetRTF(rtf []byte) {
 	b.send(emEmptyUndoBuffer, 0, 0)
 }
 
-// InsertLines puts lines at the caret, instead of the selection, on
-// paragraphs of their own.
-func (b *richBox) InsertLines(lines []string) {
+// InsertWords puts text at the caret, instead of the selection, with spaces
+// between it and the words around it.
+func (b *richBox) InsertWords(s string) {
 	b.leaveMarker()
 	text := (&Editor{hwnd: b.hwnd}).raw()
 	cr := b.selection()
-	s := strings.Join(lines, "\r")
-	if at := int(cr.Min); at > 0 && at <= len(text) && text[at-1] != '\r' {
-		s = "\r" + s
+	if at := int(cr.Min); at > 0 && at <= len(text) && !unicode.IsSpace(rune(text[at-1])) {
+		s = " " + s
 	}
-	if at := int(cr.Max); at < len(text) && text[at] != '\r' {
-		s += "\r"
+	if at := int(cr.Max); at < len(text) && (unicode.IsLetter(rune(text[at])) || unicode.IsDigit(rune(text[at])) || text[at] == '[') {
+		s += " "
 	}
 	b.send(emReplaceSel, 1, uintptr(unsafe.Pointer(utf16Ptr(s))))
 }

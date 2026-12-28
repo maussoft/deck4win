@@ -226,6 +226,7 @@ Ship the new one.
 | Key          | Value                                                                      |
 | ------------ | -------------------------------------------------------------------------- |
 | `layout`     | a layout of the theme, see [Naming a layout](#naming-a-layout)             |
+| `style`      | a style of that layout, such as `width-33`, see [Styles of a layout](#styles-of-a-layout) |
 | `transition` | how the slide comes in: `none`, `fade`, `push`, `wipe` or `zoom`           |
 | `build`      | how the points of its lists come in: `no` (all at once), `appear`, `fade`, `slide` |
 | `notes`      | the speaker notes; use `|` for more than one line                          |
@@ -350,9 +351,10 @@ Five minutes from the station.
 - `layout` and the name are not case-sensitive. Names consist of letters,
   digits, `-` and `_`.
 - A name the theme does not have gives the layout the theme has for any slide, and a warning.
-- The name is the only thing a deck says about the look of a slide. It
-  names a layout of the theme; it cannot describe one. Change the theme,
-  and the slide gets the new theme's layout of that name.
+- The name, perhaps with a [style](#styles-of-a-layout), is all a deck says
+  about where things go on a slide. It names a layout of the theme; it cannot
+  describe one. Change the theme, and the slide gets the new theme's layout
+  of that name.
 - A deck from Marpit may name it with a comment, `<!-- layout: name -->`,
   anywhere on the slide. The meta wins over the comment.
 
@@ -361,6 +363,36 @@ layout of the current slide and lists the theme's layouts, each with a small
 picture of its regions and colours. The theme also decides the order and the
 headings they are under. Picking one writes `layout:` in the slide meta;
 picking Automatic removes it.
+
+### Styles of a layout
+
+A layout can have styles: variants that the theme gives a name (see
+[Styles](themes.md#styles-style)). A slide picks one with `style`:
+
+```markdown
+---
+layout: image-left
+style: width-33
+---
+```
+
+The built-in themes have these:
+
+| Layout                      | Style      | The pictures cover             |
+| --------------------------- | ---------- | ------------------------------ |
+| `image-left`, `image-right` | `width-33` | a third of the slide           |
+|                             | `width-50` | half of it, as without a style |
+
+- `style` also works without `layout`: it is then a style of the layout that
+  the slide gets by its content.
+- A slide can have more styles, divided by spaces: `style: width-33 dark`, in
+  a theme that has both.
+- A style that the layout does not have is ignored, with a warning that lists
+  the ones it has.
+- `style` is for one slide: there is no style for the whole deck.
+
+In the app, Style in the property grid lists the styles of the slide's
+layout. Picking another layout drops a style that it does not have.
 
 ### The layouts of the built-in themes
 
@@ -381,8 +413,8 @@ the slide types of Marp.
 | `picture-with-caption` | The heading and text on the left, the pictures covering the rest.                |
 | **Marp**               |                                                                                  |
 | `image`                | `![bg]`: the pictures covering the slide, with the heading on a dark band.       |
-| `image-left`           | `![bg left]`: the pictures covering the left half, the text on the right.        |
-| `image-right`          | `![bg right]`: the text on the left, the pictures covering the right half.       |
+| `image-left`           | `![bg left]`: the picture covering the left half, or a third with `style: width-33`, the text on the right. |
+| `image-right`          | `![bg right]`: the text on the left, the picture covering the right half, or a third with `style: width-33`. |
 | `lead`                 | `class: lead`: all content centered on the slide.                                |
 | **More**               |                                                                                  |
 | `three-content`        | A heading and three parts side by side.                                          |
@@ -612,8 +644,9 @@ installed font that has them.
 
 ## Pictures
 
-A picture is a picture of the slide when it stands **on a paragraph of its
-own**:
+A picture can stand in a line of text, `see ![this](x.png) here`, or **on a
+paragraph of its own**. Only a picture on a paragraph of its own can be the
+picture of a layout, such as `image-right`:
 
 ```markdown
 ## The view from here
@@ -637,18 +670,21 @@ paragraphs form one row, side by side:
   with its alt text, and a warning.
 - **The alt text** (between the brackets) is shown in that grey box, so it
   is worth writing.
-- **Size:** a picture is never larger than its region allows. In layouts with an `images` region (`image`,
-  `image-right`, `image-left`) the first picture of the slide is taken out
-  of the text and fills that region; a theme can let more pictures in it with
-  `max-images`. The other pictures, and all of them in other layouts, stay in
-  the flow of the text and share the height that the text leaves free.
-- **Height:** a picture in the flow of the text can have a height in lines
-  of that text, as its title: `![Sales](chart.svg "5 lines")`. The width
-  follows, and a row that gets too wide is made smaller. Pictures in the same
-  row without a height get that of the highest one. Any other title is
-  ignored, and so is the height of a picture in an `images` region.
-- **A picture inside text** (`see ![this](x.png) here`) is not a picture of
-  the slide: only its alt text is shown.
+- **Layouts with an `images` region** (`image`, `image-right`,
+  `image-left`): the first picture on a paragraph of its own is taken out of
+  the text and fills that region. A theme can let more pictures in it with
+  `max-images`. All other pictures stay in the text.
+- **Height:** a picture in the text is one line of that text high. Another
+  height is a number of lines in its title: `![Sales](chart.svg "5 lines")`.
+  The width follows, and a picture or a row that is too wide is made smaller.
+- **Place in the line:** a picture is on the bottom of its line, and rises
+  above it when it is higher. With `top` or `middle` in the title it is at the
+  top or in the middle of the text next to it:
+  `![Sales](chart.svg "3 lines, middle")`, or only `"middle"`. In a row it is the place next to the highest
+  picture.
+- Any other title is ignored. A picture in an `images` region fills it, with
+  any height. How a height and a place look is up to the theme, see
+  [`img`](themes.md#img).
 - Changes to a picture file show in the app when you switch back to it.
 
 ## What a deck cannot do
@@ -657,16 +693,18 @@ The strict line between content and look is the point of deck4win, so a
 deck has no way to:
 
 - set a colour, a font, a text size or a position;
-- add a class or a style to a slide or an element;
-- give a slide a background picture (a theme layout can: see
+- add a class or CSS to a slide or an element (a slide can only pick a
+  [style](#styles-of-a-layout) that the theme has for its layout);
+- give a slide a background colour (a layout or a style of the theme can: see
   [Backgrounds](themes.md#backgrounds));
-- size a picture, other than by its [height in lines](#pictures) of text;
+- size or place a picture, other than by its [height in lines and its place
+  in the line](#pictures);
 - use HTML: HTML blocks and inline HTML are left out (comments are notes).
 
 What a deck can do instead: choose the theme (`theme:`), pass values to it
-(front matter), name a layout for one slide (`layout:` in its meta), choose
-transitions and builds, and
-structure its content with headings, parts, lists and pictures. When a slide
+(front matter), name a layout and a style for one slide (`layout:` and
+`style:` in its meta), give it a picture as `background:`, choose transitions
+and builds, and structure its content with headings, parts, lists and pictures. When a slide
 needs a look that no layout gives, add a layout to the theme, with a name
 that says what the slide *is* (`big-number`, `team`, `agenda`), and name it
 on the slide.
@@ -694,6 +732,7 @@ Problems are shown in the status bar of the app, and printed by
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
 | `theme "x" not found, using the default theme`  | No theme of that name, see [Choosing a theme](#choosing-a-theme).          |
 | `slide N: the theme has no layout "x"`          | The slide meta names a layout the theme does not have.                     |
+| `slide N: layout x has no style "y"`            | The slide meta names a style that the theme does not have for the layout.  |
 | `slide N: slide meta: unknown transition "x"`  | Not one of `none`, `fade`, `push`, `wipe`, `zoom` or a duration (also for the front matter and the theme). |
 | `slide N: the content does not fit in region .x`| Even at 30% the content is too large; split the slide.                      |
 | `slide N: layout x has no region for the body`  | The named layout has nowhere to show the content (a theme problem).        |

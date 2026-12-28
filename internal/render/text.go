@@ -14,6 +14,15 @@ type span struct {
 	link string
 	code bool
 	brk  bool
+	pic  *inlinePicture
+}
+
+// inlinePicture is a picture in a line of text.
+type inlinePicture struct {
+	im    *Image // nil when it cannot be read
+	alt   string
+	w, h  float64
+	align string // vertical-align
 }
 
 // frag is text in one font on a line, at x from the start of the line.
@@ -24,6 +33,7 @@ type frag struct {
 	link string
 	code bool
 	x, w float64
+	pic  *inlinePicture
 }
 
 type token struct {
@@ -99,6 +109,12 @@ func (c *ctx) tokens(spans []span) []token {
 			cur = -1
 			continue
 		}
+		if sp.pic != nil {
+			// A line can be broken before and after a picture.
+			out = append(out, token{frags: []frag{{pic: sp.pic, face: c.face(sp.st), st: sp.st, link: sp.link, w: sp.pic.w}}, w: sp.pic.w})
+			cur = -1
+			continue
+		}
 		text := transform(sp.text, sp.st.transform)
 		text = strings.ReplaceAll(text, "\t", "    ")
 		for len(text) > 0 {
@@ -133,7 +149,7 @@ func (c *ctx) wrap(spans []span, width float64, base textStyle) []line {
 	cur := line{st: base}
 	push := func() {
 		// Spaces at the end of a line take no room.
-		for len(cur.frags) > 0 && strings.TrimSpace(cur.frags[len(cur.frags)-1].text) == "" {
+		for len(cur.frags) > 0 && cur.frags[len(cur.frags)-1].pic == nil && strings.TrimSpace(cur.frags[len(cur.frags)-1].text) == "" {
 			cur.w -= cur.frags[len(cur.frags)-1].w
 			cur.frags = cur.frags[:len(cur.frags)-1]
 		}
@@ -148,6 +164,13 @@ func (c *ctx) wrap(spans []span, width float64, base textStyle) []line {
 		cur.w += t.w
 	}
 	for _, t := range toks {
+		if len(t.frags) == 1 && t.frags[0].pic != nil && t.w > width && width > 0 {
+			f := t.frags[0]
+			small := *f.pic
+			small.w, small.h = width, small.h*width/small.w
+			f.pic, f.w = &small, width
+			t = token{frags: []frag{f}, w: width}
+		}
 		switch {
 		case t.brk:
 			push()
@@ -222,7 +245,22 @@ func metrics(fr frag) (float64, float64) {
 		lh = 1.2
 	}
 	half := (lh - asc - desc) / 2
-	return (asc + half) * fr.st.size, (desc + half) * fr.st.size
+	above, below := (asc+half)*fr.st.size, (desc+half)*fr.st.size
+	if fr.pic == nil {
+		return above, below
+	}
+	h := fr.pic.h
+	switch fr.pic.align {
+	case "baseline":
+		return h, 0
+	case "top", "text-top":
+		return above, h - above
+	case "middle":
+		mid := (above - below) / 2
+		return mid + h/2, h/2 - mid
+	}
+	// On the bottom of the line, so that one line fits in it.
+	return h - below, below
 }
 
 // place positions lines from y, aligned in width, and returns the items,
@@ -253,6 +291,19 @@ func (c *ctx) place(lines []line, x, y, width float64, align string) ([]Item, fl
 		}
 		for _, f := range mergeFrags(ln.frags) {
 			fx := lx + f.x
+			if p := f.pic; p != nil {
+				up, _ := metrics(f)
+				at := Box{fx, base - up, p.w, p.h}
+				if p.im != nil {
+					front = append(front, &Picture{X: at.X, Y: at.Y, W: at.W, H: at.H, Image: p.im})
+				} else {
+					front = append(front, c.placeholder(at, p.alt, f.st)...)
+				}
+				if f.link != "" {
+					front = append(front, &Link{X: at.X, Y: at.Y, W: at.W, H: at.H, URL: f.link})
+				}
+				continue
+			}
 			if f.code && f.st.background.A > 0 && strings.TrimSpace(f.text) != "" {
 				pad := f.st.size * 0.15
 				a := f.face.Font.AscentEm() * f.st.size
@@ -285,7 +336,7 @@ func mergeFrags(in []frag) []frag {
 	for _, f := range in {
 		if n := len(out); n > 0 {
 			p := &out[n-1]
-			if p.face == f.face && p.st == f.st && p.link == f.link && p.code == f.code && f.st.spacing == 0 && abs(p.x+p.w-f.x) < 0.01 {
+			if p.pic == nil && f.pic == nil && p.face == f.face && p.st == f.st && p.link == f.link && p.code == f.code && f.st.spacing == 0 && abs(p.x+p.w-f.x) < 0.01 {
 				p.text += f.text
 				p.w += f.w
 				continue
@@ -316,7 +367,9 @@ func (c *ctx) textWidth(spans []span) float64 {
 func (c *ctx) minWidth(spans []span) float64 {
 	w := 0.0
 	for _, t := range c.tokens(spans) {
-		if !t.space {
+		if len(t.frags) == 1 && t.frags[0].pic != nil {
+			w = max(w, min(t.w, t.frags[0].pic.h)) // it can be made smaller
+		} else if !t.space {
 			w = max(w, t.w)
 		}
 	}
