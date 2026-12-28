@@ -143,7 +143,7 @@ deck4win edits a deck a slide at a time, in the way of PowerPoint:
   last one.
 - **Pictures** come from the Insert picture button, the clipboard, or a file
   dropped on the window. In a text column the picture goes in the text at the
-  caret, one line high. Click it to select it: the property grid then has an
+  caret, two lines high. Click it to select it: the property grid then has an
   Image section with its height, in lines of text such as `5 lines`, and its
   place in the line: `top`, `middle` or `bottom`. It is not resized by
   dragging. There can be any number of them. The layouts with a place for a

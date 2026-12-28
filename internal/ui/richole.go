@@ -162,14 +162,15 @@ func (b *richBox) drawPictures(small func(w, h int) *image.RGBA) {
 			continue
 		}
 		w, h := px(p.w)/doc.SmallScale, px(p.h)/doc.SmallScale
-		toDIB(img).alphaBlit(hdc, p.rc.Left, p.rc.Top, w, h, 1)
+		top := p.rc.Bottom - h // on the bottom of the line
+		toDIB(img).alphaBlit(hdc, p.rc.Left, top, w, h, 1)
 		if sel.Min <= p.at && sel.Max > p.at {
-			r, bot := p.rc.Left+w, p.rc.Top+h
+			r, bot := p.rc.Left+w, p.rc.Bottom
 			for i := range px(2) {
-				line(hdc, p.rc.Left, p.rc.Top+i, r, p.rc.Top+i, colors.accent)
+				line(hdc, p.rc.Left, top+i, r, top+i, colors.accent)
 				line(hdc, p.rc.Left, bot-1-i, r, bot-1-i, colors.accent)
-				line(hdc, p.rc.Left+i, p.rc.Top, p.rc.Left+i, bot, colors.accent)
-				line(hdc, r-1-i, p.rc.Top, r-1-i, bot, colors.accent)
+				line(hdc, p.rc.Left+i, top, p.rc.Left+i, bot, colors.accent)
+				line(hdc, r-1-i, top, r-1-i, bot, colors.accent)
 			}
 		}
 	}

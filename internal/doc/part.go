@@ -24,6 +24,10 @@ type Part struct {
 	Embed bool // the deck has no file yet: new pictures are embedded
 	sizes map[image.Point]*small
 	known map[source]*small
+	// Raised tells whether the last RTF that Markdown read had text above or
+	// below its line. Slides have none; the text box shows the place of a
+	// picture with it.
+	Raised bool
 }
 
 // Picture is a picture in the text.
@@ -122,7 +126,7 @@ func (p *Part) shrink(pic Picture) *small {
 	}
 	lines := pic.Lines
 	if lines <= 0 {
-		lines = 1
+		lines = deck.DefaultLines
 	}
 	h := min(lines*smallLine, smallH, smallW*fh/fw)
 	size := image.Pt(max(8, int(h*fw/fh*SmallScale)), max(8, int(h*SmallScale)))
@@ -148,6 +152,15 @@ func (p *Part) Small(w, h int) *image.RGBA {
 		return s.pixels
 	}
 	return nil
+}
+
+// Align returns the place in the line of the picture of w by h pixels in the
+// text box: top, middle or "" for the bottom.
+func (p *Part) Align(w, h int) string {
+	if s := p.sizes[image.Pt(w, h)]; s != nil {
+		return s.src.Align
+	}
+	return ""
 }
 
 // recognize finds the picture that a picture in the RTF is, or nil when it is
@@ -194,7 +207,10 @@ func (p *Part) Markdown(rtf []byte) (string, error) {
 	if p.Dir != "" && !p.Embed {
 		saveNew = FileImageSaver(filepath.Join(p.Dir, "picture.md"))
 	}
+	p.Raised = false
 	walkRuns(d.Blocks, func(r *Run) {
+		p.Raised = p.Raised || r.Super || r.Sub
+		r.Super, r.Sub = false, false
 		if s := p.recognize(r.Image); s != nil {
 			r.Image = &Image{Src: s.src.Src, Alt: s.src.Alt, Style: s.src.Image}
 			r.Link = s.src.Link

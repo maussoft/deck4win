@@ -193,12 +193,15 @@ var (
 	pictureTitle  = regexp.MustCompile(`^\s*(?:\d+(?:[.,]\d+)?\s*lines?)?\s*,?\s*(?:top|middle|bottom)?\s*$`)
 )
 
+// DefaultLines is the height of a picture in the text that does not say one.
+const DefaultLines = 2
+
 // Style reads the height and the place in the line of a picture from text
-// such as "5 lines, middle". They are one line and the bottom when s does not
-// have them.
+// such as "5 lines, middle". They are DefaultLines and the bottom when s
+// does not have them.
 func (im *Image) Style(s string) {
 	s = strings.ToLower(s)
-	im.Lines, im.Align = 1, pictureAlign.FindString(s)
+	im.Lines, im.Align = DefaultLines, pictureAlign.FindString(s)
 	if n, _ := strconv.ParseFloat(strings.Replace(pictureHeight.FindString(s), ",", ".", 1), 64); n > 0 {
 		im.Lines = min(n, 99)
 	}
@@ -206,11 +209,19 @@ func (im *Image) Style(s string) {
 
 // Height writes the height: 1 line, 5 lines.
 func (im *Image) Height() string {
-	if im.Lines <= 0 || im.Lines == 1 {
+	n := im.Lines
+	if n <= 0 {
+		n = DefaultLines
+	}
+	if n == 1 {
 		return "1 line"
 	}
-	return strconv.FormatFloat(im.Lines, 'f', -1, 64) + " lines"
+	return strconv.FormatFloat(n, 'f', -1, 64) + " lines"
 }
+
+// DefaultHeight tells whether the height is the one of a picture that does
+// not say it.
+func (im *Image) DefaultHeight() bool { return im.Lines <= 0 || im.Lines == DefaultLines }
 
 // Classes are the names of the height and the place in the line in a theme:
 // height-1-line, height-5-lines or height-2-5-lines, and align-top,
@@ -225,11 +236,11 @@ func (im *Image) Classes() []string {
 
 // Title writes the style as the title of the picture in the Markdown, with a
 // space before it: ![A chart](chart.svg "5 lines, middle"). It is empty for
-// one line at the bottom.
+// the default height at the bottom.
 func (im *Image) Title() string {
 	var out []string
-	if h := im.Height(); h != "1 line" {
-		out = append(out, h)
+	if !im.DefaultHeight() {
+		out = append(out, im.Height())
 	}
 	if im.Align != "" {
 		out = append(out, im.Align)

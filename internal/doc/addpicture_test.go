@@ -65,8 +65,8 @@ func TestPartInlinePictures(t *testing.T) {
 	p := &Part{Dir: dir}
 	for _, md := range []string{
 		"![A view](" + link + ")\n\n![Other](same.jpg \"5 lines\")\n\n- item\n\n" + gone,
-		"![A view](" + link + ") ![A view](" + link + " \"2 lines\") ![A view](" + link + " \"middle\")",
-		"- one\n- ![Other](same.jpg)\n- see ![Other](same.jpg \"2 lines\"), **there**",
+		"![A view](" + link + ") ![A view](" + link + " \"1 line\") ![A view](" + link + " \"middle\")",
+		"- one\n- ![Other](same.jpg)\n- see ![Other](same.jpg \"1 line\"), **there**",
 		"### A ![Other](same.jpg) view",
 		"[![Other](same.jpg)](https://example.com)",
 		"![Other](same.jpg \"98 lines\") ![Other](same.jpg \"99 lines\")", // the same size in the box
@@ -80,6 +80,18 @@ func TestPartInlinePictures(t *testing.T) {
 	}
 }
 
+// Text that the text box raised next to a picture is just text.
+func TestPartRaised(t *testing.T) {
+	p := &Part{}
+	md, err := p.Markdown([]byte(`{\rtf1\ansi {\up100 one} two\par}`))
+	if err != nil || md != "one two" || !p.Raised {
+		t.Errorf("%v, got %q, raised %v", err, md, p.Raised)
+	}
+	if p.Markdown([]byte(`{\rtf1\ansi one\par}`)); p.Raised {
+		t.Error("raised")
+	}
+}
+
 // One picture can be read, changed and put back.
 func TestPartPicture(t *testing.T) {
 	p := &Part{Dir: "../../examples"}
@@ -87,8 +99,8 @@ func TestPartPicture(t *testing.T) {
 	if pic == nil || pic.Src != "landscape.jpg" || pic.Alt != "View" || pic.Lines != 5 || pic.Align != "top" {
 		t.Fatalf("got %+v", pic)
 	}
-	pic.Lines, pic.Align = 2, ""
-	if md, err := p.Markdown(p.PictureRTF(*pic)); err != nil || md != "![View](landscape.jpg \"2 lines\")" {
+	pic.Lines, pic.Align = 1, ""
+	if md, err := p.Markdown(p.PictureRTF(*pic)); err != nil || md != "![View](landscape.jpg \"1 line\")" {
 		t.Errorf("%v, got %q", err, md)
 	}
 	for _, md := range []string{"", "x", "a ![View](landscape.jpg)", "![View](landscape.jpg) ![View](landscape.jpg)"} {

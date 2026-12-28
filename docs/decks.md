@@ -674,8 +674,9 @@ paragraphs form one row, side by side:
   `image-left`): the first picture on a paragraph of its own is taken out of
   the text and fills that region. A theme can let more pictures in it with
   `max-images`. All other pictures stay in the text.
-- **Height:** a picture in the text is one line of that text high. Another
-  height is a number of lines in its title: `![Sales](chart.svg "5 lines")`.
+- **Height:** a picture in the text is two lines of that text high. Another
+  height is a number of lines in its title: `![Sales](chart.svg "5 lines")`, or
+  `"1 line"` for an icon.
   The width follows, and a picture or a row that is too wide is made smaller.
 - **Place in the line:** a picture is on the bottom of its line, and rises
   above it when it is higher. With `top` or `middle` in the title it is at the

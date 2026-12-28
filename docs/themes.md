@@ -820,8 +820,8 @@ that the deck gives it:
 
 | Class                                             | For                                     |
 | ------------------------------------------------- | --------------------------------------- |
-| `height-1-line`                                   | a picture without a height              |
-| `height-2-lines`, `height-2-5-lines` and so on    | 2 lines, 2.5 lines                      |
+| `height-2-lines`                                  | a picture without a height, or 2 lines  |
+| `height-1-line`, `height-2-5-lines` and so on     | 1 line, 2.5 lines                       |
 | `align-bottom`                                    | a picture without a place in the line   |
 | `align-top`, `align-middle`                       | `top` and `middle`                      |
 
@@ -878,7 +878,7 @@ There are three kinds of pictures:
    cut off at the edges), `fill` (stretched). With one picture and
    `contain`, `text-align` puts it left, centered or right.
 2. **Pictures in the text**: all others. They are a number of lines of text
-   high, one when the deck does not say, and never wider than the region.
+   high, two when the deck does not say, and never wider than the region.
    They are styled with [`img`](#img).
 3. **A region with `content: url(file)`**: a picture of the theme, such as
    a logo, placed with `object-fit` and `text-align` as above.

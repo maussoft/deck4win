@@ -32,7 +32,7 @@ func TestRichBoxPictures(t *testing.T) {
 			t.Errorf("%s: %v, got\n%s\nwant\n%s", what, err, got, want)
 		}
 	}
-	const rest = "\n\n- two\n- ![C](c.svg \"3 lines, middle\")\n\n![C](c.svg) ![C](c.svg \"2 lines\")"
+	const rest = "\n\n- two\n- ![C](c.svg \"3 lines, middle\")\n\n![C](c.svg) ![C](c.svg \"1 line\")"
 	b.SetRTF(p.RTF("one ![A](a%20b.svg) x" + rest))
 	is("loaded", "one ![A](a%20b.svg) x"+rest)
 
@@ -59,9 +59,37 @@ func TestRichBoxPictures(t *testing.T) {
 	if pic == nil || pic.Lines != 3 {
 		t.Fatalf("selected in the list %+v", pic)
 	}
-	pic.Lines = 1
+	pic.Lines = 2
 	b.ReplaceSelection(p.PictureRTF(*pic))
-	is("changed in the list", "one ![A](a%20b.svg \"5 lines, top\") x\n\n- two\n- ![C](c.svg \"middle\")\n\n![C](c.svg) ![C](c.svg \"2 lines\")")
+	is("changed in the list", "one ![A](a%20b.svg \"5 lines, top\") x\n\n- two\n- ![C](c.svg \"middle\")\n\n![C](c.svg) ![C](c.svg \"1 line\")")
+
+	// The text next to a picture is raised, and only that.
+	up := func(at int32) int32 {
+		b.setSelection(charRange{at, at + 1})
+		cf := b.charFormat()
+		return cf.Offset
+	}
+	raised := func(md string) (int32, int32, int32) {
+		b.SetRTF(p.RTF(md + "\n\nnext"))
+		b.setSelection(charRange{2, 2})
+		b.alignText(p.Align, false)
+		if cr := b.selection(); cr != (charRange{2, 2}) {
+			t.Errorf("%s: selection %v", md, cr)
+		}
+		is("raised", md+"\n\nnext")
+		return up(0), up(6), up(10)
+	}
+	if a, b, c := raised("one ![C](c.svg \"5 lines, top\") two"); a+b+c != 0 {
+		t.Errorf("in a narrow box, text on other lines than the picture is raised: %d %d %d", a, b, c)
+	}
+	b.hwnd.SetWindowPos(0, win.POINT{}, win.SIZE{Cx: 500, Cy: 300}, co.SWP_NOZORDER)
+	top, after, next := raised("one ![C](c.svg \"5 lines, top\") two")
+	middle, _, _ := raised("one ![C](c.svg \"5 lines, middle\") two")
+	bottom, _, _ := raised("one ![C](c.svg \"5 lines\") two")
+	small, _, _ := raised("one ![C](c.svg \"5 lines\")![C](c.svg \"top\") two")
+	if top < 900 || after != top || next != 0 || middle < top/3 || middle > top*2/3 || bottom != 0 || small != 0 {
+		t.Errorf("raised %d %d %d, middle %d, bottom %d, next to a small one %d", top, after, next, middle, bottom, small)
+	}
 
 	b.SetRTF(p.RTF("one two"))
 	b.setSelection(charRange{3, 3})

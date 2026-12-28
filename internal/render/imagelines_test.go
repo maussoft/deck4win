@@ -32,15 +32,15 @@ func TestImageLines(t *testing.T) {
 	if len(two) != 1 || len(four) != 1 || two[0] < 40 || math.Abs(four[0]-2*two[0]) > 0.1 {
 		t.Fatalf("2 lines %v, 4 lines %v", two, four)
 	}
-	if got := heights(`![a](PIC "2 lines") ![b](PIC)`); len(got) != 2 || got[0] != two[0] || math.Abs(got[1]-two[0]/2) > 0.1 {
+	if got := heights(`![a](PIC "2 lines") ![b](PIC "1 line")`); len(got) != 2 || got[0] != two[0] || math.Abs(got[1]-two[0]/2) > 0.1 {
 		t.Errorf("a row: %v, want %v and half of it", got, two[0])
 	}
-	if got := heights(`![a](PIC)`); len(got) != 1 || math.Abs(got[0]-two[0]/2) > 0.1 {
+	if got := heights(`![a](PIC)`); len(got) != 1 || math.Abs(got[0]-two[0]) > 0.1 {
 		t.Errorf("no height: %v", got)
 	}
 }
 
-// A picture in a line of text is one line high, or as high as it says, and
+// A picture in a line of text is two lines high, or as high as it says, and
 // the theme can style each height.
 func TestInlinePictures(t *testing.T) {
 	dir := t.TempDir()
@@ -77,7 +77,7 @@ img.height-3-lines { height: 77px; }
 		t.Fatalf("no text %q", s)
 		return nil
 	}
-	const line = "one ![a](PIC) two\n\nnext"
+	const line = "one ![a](PIC \"1 line\") two\n\nnext"
 	pics, texts := slide("default", line)
 	one, two := at(texts, "one"), at(texts, "two")
 	if len(pics) != 1 || one.Y != two.Y || pics[0].X <= one.X || pics[0].X+pics[0].W > two.X+20 {
@@ -87,7 +87,10 @@ img.height-3-lines { height: 77px; }
 	if a, b := at(texts, "next").Y, at(plain, "next").Y; math.Abs(a-b) > 0.1 {
 		t.Errorf("a picture of one line moves the text below it from %v to %v", b, a)
 	}
-	auto := pics[0].H
+	auto := pics[0].H // of a line
+	if pics, _ = slide("default", "one ![a](PIC) two"); len(pics) != 1 || math.Abs(pics[0].H-2*auto) > 0.1 {
+		t.Errorf("no height: %+v, one line is %v", pics, auto)
+	}
 	pics, _ = slide("default", "one ![a](PIC \"3 lines\") two")
 	if len(pics) != 1 || math.Abs(pics[0].H-3*auto) > 0.1 {
 		t.Errorf("3 lines: %+v, one is %v", pics, auto)
@@ -101,7 +104,7 @@ img.height-3-lines { height: 77px; }
 	if pics, _ := slide("default", "a ![a](PIC \"30 lines\") b"); len(pics) != 1 || pics[0].W > 1200 || math.Abs(pics[0].W-2*pics[0].H) > 0.1 {
 		t.Errorf("wide: %+v", pics)
 	}
-	pics, texts = slide("x.css", "one ![a](PIC) ![a](PIC \"2 lines\") ![a](PIC \"3 lines\") two")
+	pics, texts = slide("x.css", "one ![a](PIC \"1 line\") ![a](PIC) ![a](PIC \"3 lines\") two")
 	if len(pics) != 3 || pics[0].H != 11 || pics[2].H != 77 || math.Abs(pics[0].Y+pics[0].H-at(texts, "one").Y) > 0.1 {
 		t.Errorf("styled: %+v", pics)
 	}
@@ -122,7 +125,7 @@ img.height-3-lines { height: 77px; }
 	if _, texts = slide("y.css", "one ![a](PIC \"3 lines\") two"); math.Abs(at(texts, "one").Y-top) > 0.1 {
 		t.Error("the theme does not set the place")
 	}
-	for title, want := range map[string]float64{"4 lines": 3, "4 lines, middle": 3, "1 line, top": 0, "middle": 1.5, "bottom": 3} {
+	for title, want := range map[string]float64{"4 lines": 3, "4 lines, middle": 3, "1 line, top": 0, "middle": 1, "bottom": 2} {
 		pics, _ = slide("default", "text\n\n![a](PIC \"4 lines\") ![b](PIC \""+title+"\")")
 		if strings.HasPrefix(title, "4") {
 			want = 0

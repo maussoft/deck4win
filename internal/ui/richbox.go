@@ -103,7 +103,8 @@ func (cf *charFormat) setFace(name string) {
 }
 
 type richBox struct {
-	hwnd win.HWND
+	hwnd  win.HWND
+	caret win.POINT // where raiseCaret left it
 }
 
 // newRichBox creates a rich text box, hidden, with a control id.
