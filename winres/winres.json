@@ -38,16 +38,16 @@
     "#1": {
       "0000": {
         "fixed": {
-          "file_version": "0.1.15.15",
-          "product_version": "0.1.15.15"
+          "file_version": "0.1.16.16",
+          "product_version": "0.1.16.16"
         },
         "info": {
           "0409": {
             "FileDescription": "deck4win",
-            "FileVersion": "0.1.15",
+            "FileVersion": "0.1.16",
             "OriginalFilename": "deck4win.exe",
             "ProductName": "deck4win",
-            "ProductVersion": "0.1.15"
+            "ProductVersion": "0.1.16"
           }
         }
       }
