@@ -67,8 +67,6 @@ var (
 	procSetMenuItemInfoW      = user32.NewProc("SetMenuItemInfoW")
 	procInsertMenuItemW       = user32.NewProc("InsertMenuItemW")
 	procGetDC                 = user32.NewProc("GetDC")
-	procGetCaretPos           = user32.NewProc("GetCaretPos")
-	procSetCaretPos           = user32.NewProc("SetCaretPos")
 	procReleaseDC             = user32.NewProc("ReleaseDC")
 	procIsWindow              = user32.NewProc("IsWindow")
 	procDestroyWindow         = user32.NewProc("DestroyWindow")

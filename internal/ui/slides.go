@@ -117,7 +117,6 @@ type slideMode struct {
 	boxes      []deck.Box     // what is in them, as loaded or written
 	touched    [maxBoxes]bool // changed since then
 	typed      [maxBoxes]bool // changed since the box was filled
-	raised     [maxBoxes]bool // the text may be raised next to a picture
 	hadPicture [maxBoxes]bool // there were pictures in the text since then
 	partDir    string         // the folder the pictures in part are of
 	room       deck.Slots     // what the layout has room for
@@ -339,9 +338,6 @@ func partProc(hwnd, msg, wParam, lParam, id, ref uintptr) uintptr {
 	if co.WM(msg) == co.WM_PAINT && inWine && sm.part != nil {
 		sm.parts[id].drawPictures(sm.part.Small)
 	}
-	if inWine && sm.raised[id] && !sm.filling && uintptr(hwnd) == must(procGetFocus.Call()) {
-		sm.parts[id].raiseCaret()
-	}
 	return r
 }
 
@@ -416,26 +412,6 @@ func (sm *slideMode) layout(rc win.RECT) {
 	y += partsH + m + labelH
 	place(sm.notes, x0, y, w, notesH)
 	sm.notesLabel = win.RECT{Left: x0, Top: y - labelH, Right: x0 + w, Bottom: y}
-	sm.alignText() // the lines are others in another width
-}
-
-// alignText shows the place in the line of the pictures in the text.
-func (sm *slideMode) alignText() {
-	if sm.part == nil {
-		return
-	}
-	was := sm.filling
-	sm.filling = true
-	defer func() { sm.filling = was }()
-	for i, b := range sm.boxes {
-		if !b.Picture {
-			sm.parts[i].alignText(sm.part.Align, sm.raised[i])
-			sm.raised[i] = false
-			for _, p := range sm.parts[i].pictures() {
-				sm.raised[i] = sm.raised[i] || sm.part.Align(p.w, p.h) != ""
-			}
-		}
-	}
 }
 
 // paintLabels draws the labels of the boxes on the window's background.
@@ -513,7 +489,7 @@ func (sm *slideMode) load(i int) {
 			sm.pictures[k].set(b)
 		} else {
 			sm.parts[k].SetRTF(sm.part.RTF(b.Text))
-			sm.hadPicture[k], sm.raised[k] = false, false
+			sm.hadPicture[k] = false
 			sm.notePictures(k)
 		}
 	}
@@ -548,7 +524,6 @@ func (sm *slideMode) current() []deck.Box {
 		if sm.touched[i] && !out[i].Picture {
 			// With an error a picture is left out, the text is all there.
 			out[i].Text, _ = sm.part.Markdown(sm.parts[i].RTF())
-			sm.raised[i] = sm.raised[i] || sm.part.Raised
 		}
 	}
 	return out
@@ -750,7 +725,6 @@ func (sm *slideMode) commit() {
 		return
 	}
 	boxes := sm.current()
-	sm.alignText()
 	if !sm.write(sm.read(boxes)) {
 		return
 	}

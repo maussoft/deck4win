@@ -80,18 +80,6 @@ func TestPartInlinePictures(t *testing.T) {
 	}
 }
 
-// Text that the text box raised next to a picture is just text.
-func TestPartRaised(t *testing.T) {
-	p := &Part{}
-	md, err := p.Markdown([]byte(`{\rtf1\ansi {\up100 one} two\par}`))
-	if err != nil || md != "one two" || !p.Raised {
-		t.Errorf("%v, got %q, raised %v", err, md, p.Raised)
-	}
-	if p.Markdown([]byte(`{\rtf1\ansi one\par}`)); p.Raised {
-		t.Error("raised")
-	}
-}
-
 // One picture can be read, changed and put back.
 func TestPartPicture(t *testing.T) {
 	p := &Part{Dir: "../../examples"}
